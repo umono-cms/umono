@@ -50,7 +50,7 @@ func (dialector Dialector) Initialize(db *gorm.DB) (err error) {
 	if dialector.Conn != nil {
 		db.ConnPool = dialector.Conn
 	} else {
-		conn, err := sql.Open(dialector.DriverName, withMattnDefaults(dialector.DSN))
+		conn, err := sql.Open(dialector.DriverName, WithMattnDefaults(dialector.DSN))
 		if err != nil {
 			return err
 		}

@@ -11,7 +11,7 @@
 //   - The database/sql driver is modernc.org/sqlite, registered as "sqlite"
 //     (DriverName).
 //   - The DSN gets the settings that mattn/go-sqlite3 used by default
-//     (withMattnDefaults).
+//     (WithMattnDefaults).
 //   - Translate reads the code of a modernc.org/sqlite error.
 //
 // The migrator and the DDL parser are unchanged. LICENSE is the license of
