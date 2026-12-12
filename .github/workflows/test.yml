@@ -36,9 +36,14 @@ jobs:
           go-version-file: go.mod
 
       - name: Install TailwindCSS CLI
+        env:
+          TAILWIND_VERSION: v4.1.18
+          # sha256sums.txt of the Tailwind release.
+          TAILWIND_SHA256: 737becf8d4ad1115ea98df69fa94026d402ca8feb91306a035b5b004167da8dd
         run: |
           mkdir -p bin
-          curl -sL https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.18/tailwindcss-linux-x64 -o bin/tailwindcss
+          curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/$TAILWIND_VERSION/tailwindcss-linux-x64" -o bin/tailwindcss
+          echo "$TAILWIND_SHA256  bin/tailwindcss" | sha256sum --check --strict -
           chmod +x bin/tailwindcss
 
       - name: Generate style.css
