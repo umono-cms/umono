@@ -12,7 +12,7 @@ import (
 
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
-	"gorm.io/driver/sqlite"
+	"github.com/umono-cms/umono/internal/sqlite"
 	"gorm.io/gorm"
 )
 

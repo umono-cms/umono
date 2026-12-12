@@ -23,7 +23,6 @@ require (
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.45.0
 	golang.org/x/net v0.64.0
-	gorm.io/driver/sqlite v1.5.7
 	gorm.io/gorm v1.25.12
 	modernc.org/sqlite v1.64.0
 )
