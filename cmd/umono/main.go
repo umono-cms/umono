@@ -12,8 +12,8 @@ import (
 	"github.com/joho/godotenv"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono/internal/credentials"
+	"github.com/umono-cms/umono/internal/sqlite"
 	"github.com/umono-cms/umono/internal/theme"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )

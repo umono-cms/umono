@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/driver/sqlite"
+	"github.com/umono-cms/umono/internal/sqlite"
 	"gorm.io/gorm"
 )
 

@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
+	"io"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/umono-cms/umono/internal/credentials"
+	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/theme"
 )
@@ -101,5 +104,124 @@ func TestOpenDBLogsDatabaseErrors(t *testing.T) {
 
 	if !strings.Contains(out.String(), "no such table: missing_table") {
 		t.Fatalf("log = %q, want the database error", out.String())
+	}
+}
+
+// mattnTimeFormat is the first format of mattn/go-sqlite3's
+// SQLiteTimestampFormats. The driver before modernc.org/sqlite wrote dates in
+// it.
+const mattnTimeFormat = "2006-01-02 15:04:05.999999999-07:00"
+
+// The dates that mattn/go-sqlite3 wrote are read as they were written, the
+// job queue compares them with the dates of its queries, and new dates are
+// written in the same format.
+func TestOpenDBKeepsTheDatesOfMattnSQLite3(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	db, err := openDB("umono.db", io.Discard)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	if err := db.AutoMigrate(&models.Job{}); err != nil {
+		t.Fatalf("migrate jobs: %v", err)
+	}
+
+	zone := time.FixedZone("", 3*60*60)
+	now := time.Date(2026, 12, 12, 13, 0, 0, 0, zone)
+	past := now.Add(-time.Hour - 123456789*time.Nanosecond)
+	future := now.Add(time.Hour)
+	finished := now.Add(-30 * time.Minute)
+	created := now.Add(-2 * time.Hour)
+
+	// The rows of mattn/go-sqlite3 are written with plain SQL. Their dates are
+	// text in its format.
+	insert := `INSERT INTO jobs (id, type, payload, status, attempts, max_retry, run_at, finished_at, created_at, updated_at)
+		VALUES (?, 'test', CAST('{}' AS BLOB), 'pending', 0, 3, ?, ?, ?, ?)`
+	if err := db.Exec(insert, "past", past.Format(mattnTimeFormat), finished.Format(mattnTimeFormat),
+		created.Format(mattnTimeFormat), created.Format(mattnTimeFormat)).Error; err != nil {
+		t.Fatalf("insert the past job: %v", err)
+	}
+	if err := db.Exec(insert, "future", future.Format(mattnTimeFormat), nil,
+		created.Format(mattnTimeFormat), created.Format(mattnTimeFormat)).Error; err != nil {
+		t.Fatalf("insert the future job: %v", err)
+	}
+
+	ctx := context.Background()
+	jobs := repository.NewJobRepository(db)
+
+	got, err := jobs.GetByID(ctx, "past")
+	if err != nil {
+		t.Fatalf("get the past job: %v", err)
+	}
+	if !got.RunAt.Equal(past) {
+		t.Errorf("past job run_at = %v, want %v", got.RunAt, past)
+	}
+	if got.FinishedAt == nil || !got.FinishedAt.Equal(finished) {
+		t.Errorf("past job finished_at = %v, want %v", got.FinishedAt, finished)
+	}
+	if !got.CreatedAt.Equal(created) {
+		t.Errorf("past job created_at = %v, want %v", got.CreatedAt, created)
+	}
+
+	got, err = jobs.GetByID(ctx, "future")
+	if err != nil {
+		t.Fatalf("get the future job: %v", err)
+	}
+	if !got.RunAt.Equal(future) {
+		t.Errorf("future job run_at = %v, want %v", got.RunAt, future)
+	}
+	if got.FinishedAt != nil {
+		t.Errorf("future job finished_at = %v, want nil", got.FinishedAt)
+	}
+
+	job, ok, err := jobs.AcquireDue(ctx, now)
+	if err != nil {
+		t.Fatalf("acquire due: %v", err)
+	}
+	if !ok || job.ID != "past" {
+		t.Fatalf("acquire due = %q, %v, want the past job", job.ID, ok)
+	}
+	job, ok, err = jobs.AcquireDue(ctx, now)
+	if err != nil {
+		t.Fatalf("acquire due: %v", err)
+	}
+	if ok {
+		t.Fatalf("acquire due = %q, want no job before the future job is due", job.ID)
+	}
+
+	runAt := now.Add(time.Minute)
+	job, err = jobs.Create(ctx, models.Job{
+		ID:      "new",
+		Type:    "test",
+		Payload: []byte("{}"),
+		Status:  models.JobStatusPending,
+		RunAt:   runAt,
+	})
+	if err != nil {
+		t.Fatalf("create a job: %v", err)
+	}
+
+	// The dates are read as the hex of their text, so that no driver setting
+	// can turn them into a time.Time.
+	var raw struct {
+		CreatedAt string
+		RunAt     string
+	}
+	if err := db.Raw(`SELECT hex(created_at) AS created_at, hex(run_at) AS run_at
+		FROM jobs WHERE id = ?`, "new").Scan(&raw).Error; err != nil {
+		t.Fatalf("read the new job: %v", err)
+	}
+	for _, s := range []*string{&raw.CreatedAt, &raw.RunAt} {
+		text, err := hex.DecodeString(*s)
+		if err != nil {
+			t.Fatalf("decode %q: %v", *s, err)
+		}
+		*s = string(text)
+	}
+	if want := job.CreatedAt.Format(mattnTimeFormat); raw.CreatedAt != want {
+		t.Errorf("new job created_at = %q, want %q", raw.CreatedAt, want)
+	}
+	if want := runAt.Format(mattnTimeFormat); raw.RunAt != want {
+		t.Errorf("new job run_at = %q, want %q", raw.RunAt, want)
 	}
 }

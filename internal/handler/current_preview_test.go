@@ -15,8 +15,8 @@ import (
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
+	"github.com/umono-cms/umono/internal/sqlite"
 	"github.com/umono-cms/umono/internal/view"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
