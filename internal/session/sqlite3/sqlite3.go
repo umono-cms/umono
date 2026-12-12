@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	_ "github.com/mattn/go-sqlite3"
+	"github.com/umono-cms/umono/internal/sqlite"
+	_ "modernc.org/sqlite"
 )
 
 // Storage interface that is implemented by storage providers
@@ -41,7 +42,7 @@ func New(config ...Config) *Storage {
 	cfg := configDefault(config...)
 
 	// Create db
-	db, err := sql.Open("sqlite3", cfg.Database)
+	db, err := sql.Open(sqlite.DriverName, sqlite.WithMattnDefaults(cfg.Database))
 	if err != nil {
 		panic(err)
 	}
