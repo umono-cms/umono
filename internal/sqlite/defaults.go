@@ -21,10 +21,10 @@ var mattnDefaults = []struct{ key, value string }{
 	{"_busy_timeout", "5000"},
 }
 
-// withMattnDefaults adds to dsn the settings of mattnDefaults that it does
+// WithMattnDefaults adds to dsn the settings of mattnDefaults that it does
 // not set. A DSN whose parameters cannot be parsed is returned unchanged, and
 // modernc.org/sqlite reports the error when it opens it.
-func withMattnDefaults(dsn string) string {
+func WithMattnDefaults(dsn string) string {
 	_, query, hasQuery := strings.Cut(dsn, "?")
 	values, err := url.ParseQuery(query)
 	if err != nil {

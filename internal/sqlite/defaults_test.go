@@ -18,8 +18,8 @@ func TestWithMattnDefaults(t *testing.T) {
 		{"umono.db?%zz", "umono.db?%zz"},
 	}
 	for _, tt := range tests {
-		if got := withMattnDefaults(tt.dsn); got != tt.want {
-			t.Errorf("withMattnDefaults(%q) = %q, want %q", tt.dsn, got, tt.want)
+		if got := WithMattnDefaults(tt.dsn); got != tt.want {
+			t.Errorf("WithMattnDefaults(%q) = %q, want %q", tt.dsn, got, tt.want)
 		}
 	}
 }
