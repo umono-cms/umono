@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 # Umono builds without CGO. A dependency that needs CGO fails the tests here
 # instead of the release.
 env:
