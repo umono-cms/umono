@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2/middleware/session"
-	"github.com/gofiber/storage/sqlite3"
+	"github.com/umono-cms/umono/internal/session/sqlite3"
 )
 
 func NewSessionStore() *session.Store {
