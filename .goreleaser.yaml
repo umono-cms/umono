@@ -32,6 +32,10 @@ archives:
 
 checksum:
   name_template: 'checksums.txt'
+  # The release also uploads umono.json on its own. checksums.txt, which the
+  # owner signs, binds it to the signature as it binds the archives.
+  extra_files:
+    - glob: ./umono.json
 
 changelog:
   sort: asc
