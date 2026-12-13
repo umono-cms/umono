@@ -20,6 +20,44 @@ import (
 	"testing"
 )
 
+// forbiddenImports are the packages of the standard library that a migration
+// file may not import, by import path.
+var forbiddenImports = []string{
+	"net",           // Umono makes no request to the outside on its own.
+	"os/exec",       // It starts processes.
+	"unsafe",        // Umono builds without CGO.
+	"C",             // Umono builds without CGO.
+	"os",            // It reaches the file system, and a migration changes only the database.
+	"io/fs",         // It reaches the file system, and a migration changes only the database.
+	"io/ioutil",     // It reaches the file system, and a migration changes only the database.
+	"path/filepath", // It reaches the file system, and a migration changes only the database.
+	"syscall",       // It reaches the file system, and a migration changes only the database.
+}
+
+// allowedImports are the packages outside the standard library that a
+// migration file may import, by import path, with the reason as the value.
+// Adding a package to it is a decision of the Migration document, and the
+// package is written here with that reason. No package is removed from it: a
+// published migration that imports it cannot change.
+var allowedImports = map[string]string{}
+
+// forbiddenImport reports whether the package with the given import path is
+// one that a migration file may not import: it is in forbiddenImports, or it
+// is under net/.
+func forbiddenImport(path string) bool {
+	if strings.HasPrefix(path, "net/") {
+		return true
+	}
+
+	for _, forbidden := range forbiddenImports {
+		if path == forbidden {
+			return true
+		}
+	}
+
+	return false
+}
+
 // isMigrationFile reports whether the file with the given base name is a
 // migration file: a Go file whose name, without its extension and with its
 // first underscore replaced by a slash, is the name of a migration, as in
@@ -150,8 +188,10 @@ func loadPackage(dir string) (*checkedPackage, error) {
 // checkMigrationFiles checks the migration files of the package of the given
 // directory. A migration file refers to nothing that another file of the
 // package declares, except register and registerReplacing: a migration must
-// keep working when the code around it changes. It returns the errors that it
-// finds and the error of the check itself.
+// keep working when the code around it changes. It imports only the packages
+// that a migration file may import: a migration changes only the database, so
+// it makes no request to the outside, starts no process and reaches no file.
+// It returns the errors that it finds and the error of the check itself.
 func checkMigrationFiles(dir string) ([]error, error) {
 	checked, err := loadPackage(dir)
 	if err != nil {
@@ -208,6 +248,37 @@ func checkMigrationFiles(dir string) ([]error, error) {
 			err: fmt.Errorf("%s:%d:%d: refers to %s, declared in %s; a migration file refers to nothing declared in another file but register and registerReplacing",
 				base, position.Line, position.Column, obj.Name(), declared),
 		})
+	}
+
+	for base, file := range migrationFiles {
+		for _, spec := range file.Imports {
+			importPath, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return nil, fmt.Errorf("parse the import in %s: %w", base, err)
+			}
+
+			position := checked.fset.Position(spec.Path.Pos())
+			_, permitted := allowedImports[importPath]
+
+			switch {
+			case forbiddenImport(importPath):
+				findings = append(findings, finding{
+					file:   base,
+					line:   position.Line,
+					column: position.Column,
+					err: fmt.Errorf("%s:%d:%d: imports %q, which a migration file may not import",
+						base, position.Line, position.Column, importPath),
+				})
+			case !checked.standard[importPath] && !permitted:
+				findings = append(findings, finding{
+					file:   base,
+					line:   position.Line,
+					column: position.Column,
+					err: fmt.Errorf("%s:%d:%d: imports %q, which is not in the standard library; a migration file imports only the standard library",
+						base, position.Line, position.Column, importPath),
+				})
+			}
+		}
 	}
 
 	sort.Slice(findings, func(i, j int) bool {
@@ -281,9 +352,66 @@ func TestCheckMigrationFilesRejectsReferences(t *testing.T) {
 	}
 }
 
+// TestCheckMigrationFilesRejectsImports checks that the check reports the
+// imports that the migration files of the package make: the packages of the
+// standard library that a migration file may not import, and the packages
+// outside the standard library.
+func TestCheckMigrationFilesRejectsImports(t *testing.T) {
+	errs, err := checkMigrationFiles("testdata/imports")
+	if err != nil {
+		t.Fatalf("checkMigrationFiles: got error %v, want no error", err)
+	}
+
+	cases := []struct {
+		file   string
+		path   string
+		reason string
+	}{
+		{"v0.1.0_0-os.go", "os", "which a migration file may not import"},
+		{"v0.1.0_1-net.go", "net", "which a migration file may not import"},
+		{"v0.1.0_2-net-http.go", "net/http", "which a migration file may not import"},
+		{"v0.1.0_3-os-exec.go", "os/exec", "which a migration file may not import"},
+		{"v0.1.0_4-unsafe.go", "unsafe", "which a migration file may not import"},
+		{"v0.1.0_5-cgo.go", "C", "which a migration file may not import"},
+		{"v0.1.0_6-io-fs.go", "io/fs", "which a migration file may not import"},
+		{"v0.1.0_7-io-ioutil.go", "io/ioutil", "which a migration file may not import"},
+		{"v0.1.0_8-path-filepath.go", "path/filepath", "which a migration file may not import"},
+		{"v0.1.0_9-syscall.go", "syscall", "which a migration file may not import"},
+		{"v0.1.0_10-gorm.go", "gorm.io/gorm", "which is not in the standard library"},
+		{"v0.1.0_11-umono.go", "github.com/umono-cms/umono/internal/models", "which is not in the standard library"},
+	}
+
+	if len(errs) != len(cases) {
+		t.Fatalf("checkMigrationFiles: got %d errors, want %d", len(errs), len(cases))
+	}
+
+	// The errors are sorted by the name of the file, so they are matched by
+	// the file and not by their position.
+	for _, c := range cases {
+		found := 0
+		for _, err := range errs {
+			if !strings.Contains(err.Error(), c.file+":") {
+				continue
+			}
+			if !strings.Contains(err.Error(), strconv.Quote(c.path)) {
+				continue
+			}
+			if !strings.Contains(err.Error(), c.reason) {
+				continue
+			}
+			found++
+		}
+
+		if found != 1 {
+			t.Errorf("checkMigrationFiles: got %d errors in %s about %q, want one", found, c.file, c.path)
+		}
+	}
+}
+
 // TestMigrationFiles checks that the migration files of the package refer to
 // nothing that another file of the package declares, except register and
-// registerReplacing.
+// registerReplacing, and import only the packages that a migration file may
+// import.
 func TestMigrationFiles(t *testing.T) {
 	errs, err := checkMigrationFiles(".")
 	if err != nil {
