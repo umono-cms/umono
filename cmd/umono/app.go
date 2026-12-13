@@ -29,6 +29,16 @@ import (
 // newApp migrates db, wires the services and handlers and registers the
 // routes. It does not listen.
 func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*fiber.App, error) {
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("migrate err: %w", err)
+	}
+	// The record of the migrations is read before anything changes the
+	// database, so a database that is newer than the binary is not touched.
+	if err := migration.Run(context.Background(), sqlDB); err != nil {
+		return nil, fmt.Errorf("migrate err: %w", err)
+	}
+
 	if err := db.AutoMigrate(
 		&models.Component{},
 		&models.SiteContext{},
