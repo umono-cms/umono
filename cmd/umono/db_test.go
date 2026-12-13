@@ -225,3 +225,59 @@ func TestOpenDBKeepsTheDatesOfMattnSQLite3(t *testing.T) {
 		t.Errorf("new job run_at = %q, want %q", raw.RunAt, want)
 	}
 }
+
+// A binary refuses a database whose record has a migration it does not know,
+// before AutoMigrate changes the database.
+func TestNewAppRefusesADatabaseNewerThanTheBinary(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, kv := range []struct{ key, value string }{
+		{credentials.HashedUsernameEnvKey, testAdminUsername},
+		{credentials.HashedPasswordEnvKey, testAdminPassword},
+	} {
+		h, err := credentials.Hash(kv.value)
+		if err != nil {
+			t.Fatalf("hash %s: %v", kv.key, err)
+		}
+		t.Setenv(kv.key, credentials.Encode(h))
+	}
+	t.Setenv("SESSION_DRIVER", "")
+
+	db, err := openDB("umono.db", io.Discard)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+
+	if err := db.Exec("CREATE TABLE migrations (name TEXT NOT NULL PRIMARY KEY)").Error; err != nil {
+		t.Fatalf("create the migrations table: %v", err)
+	}
+	if err := db.Exec("INSERT INTO migrations (name) VALUES (?)", "v99.0.0/0-future").Error; err != nil {
+		t.Fatalf("insert the future migration: %v", err)
+	}
+
+	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	if err == nil {
+		t.Fatal("new app: want an error")
+	}
+	if app != nil {
+		t.Error("new app returned an app with an error")
+	}
+	text := err.Error()
+	if !strings.Contains(text, "v99.0.0/0-future") {
+		t.Errorf("new app error = %q, want the name of the unknown migration", text)
+	}
+	if !strings.Contains(text, "newer than the binary") {
+		t.Errorf("new app error = %q, want the newer than the binary error", text)
+	}
+
+	var tables []struct{ Name string }
+	if err := db.Raw("SELECT name FROM sqlite_master WHERE type = 'table'").Scan(&tables).Error; err != nil {
+		t.Fatalf("read the tables: %v", err)
+	}
+	if len(tables) != 1 || tables[0].Name != "migrations" {
+		names := make([]string, 0, len(tables))
+		for _, table := range tables {
+			names = append(names, table.Name)
+		}
+		t.Errorf("tables = %v, want only the migrations table", names)
+	}
+}

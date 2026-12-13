@@ -1,0 +1,168 @@
+package migration
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// createTable creates the table that holds the record of the applied
+// migrations, one row per name. The table is frozen: its name, its column and
+// the meaning of the column never change and no migration touches it, so
+// every later version of Umono can read the record.
+const createTable = "CREATE TABLE IF NOT EXISTS migrations (name TEXT NOT NULL PRIMARY KEY)"
+
+// Run applies the pending migrations of Umono. It refuses a database whose
+// record has a name that the binary does not know, or that skips a migration,
+// and then runs nothing.
+func Run(ctx context.Context, db *sql.DB) error {
+	return run(ctx, db, registered)
+}
+
+// run applies the pending migrations of list to db. It stops with an error
+// before it changes anything when the record of the database does not fit the
+// migrations of the binary.
+func run(ctx context.Context, db *sql.DB, list []migration) error {
+	slots, err := order(list)
+	if err != nil {
+		return err
+	}
+
+	if _, err := db.ExecContext(ctx, createTable); err != nil {
+		return fmt.Errorf("create the migrations table: %w", err)
+	}
+
+	rows, err := db.QueryContext(ctx, "SELECT name FROM migrations")
+	if err != nil {
+		return fmt.Errorf("read the migrations table: %w", err)
+	}
+	defer rows.Close()
+
+	applied := make(map[string]bool, len(list))
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("read the migrations table: %w", err)
+		}
+		applied[name] = true
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("read the migrations table: %w", err)
+	}
+
+	known := make(map[string]bool, len(list))
+	for _, m := range list {
+		known[m.name] = true
+	}
+
+	names := make([]string, 0, len(applied))
+	for name := range applied {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+
+	for _, name := range names {
+		if !known[name] {
+			return fmt.Errorf("the database has migration %s, which this binary does not know: the database is newer than the binary", name)
+		}
+	}
+
+	// A slot is applied when any of its migrations is in the record.
+	slotApplied := func(s slot) bool {
+		for _, m := range s {
+			if applied[m.name] {
+				return true
+			}
+		}
+		return false
+	}
+
+	// The name of a slot is the name of the last migration of the slot that is
+	// in the record, or the name of the last migration of the slot when none
+	// of them is in the record.
+	slotName := func(s slot) string {
+		name := ""
+		for _, m := range s {
+			if applied[m.name] {
+				name = m.name
+			}
+		}
+		if name == "" {
+			name = s[len(s)-1].name
+		}
+		return name
+	}
+
+	// The migrations of a slot that is not applied must come before the
+	// migrations of the slots that are applied.
+	missing := -1
+	for i, s := range slots {
+		if !slotApplied(s) {
+			if missing < 0 {
+				missing = i
+			}
+			continue
+		}
+		if missing < 0 {
+			continue
+		}
+
+		skipped := make([]string, 0, i-missing)
+		for _, s := range slots[missing:i] {
+			skipped = append(skipped, slotName(s))
+		}
+		if len(skipped) == 1 {
+			return fmt.Errorf("%s is not applied, but %s, which comes after it, is", skipped[0], slotName(s))
+		}
+		return fmt.Errorf("%s are not applied, but %s, which comes after them, is", strings.Join(skipped, ", "), slotName(s))
+	}
+
+	for _, s := range slots {
+		last := s[len(s)-1]
+		if applied[last.name] {
+			continue
+		}
+
+		// The migration that replaces an applied migration only gets its row,
+		// because the change is in the database already.
+		recordOnly := false
+		for _, m := range s[:len(s)-1] {
+			if applied[m.name] {
+				recordOnly = true
+				break
+			}
+		}
+
+		if err := apply(ctx, db, last, recordOnly); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// apply applies the migration m in a transaction and writes its name to the
+// record in the same transaction. The row is written in the same transaction
+// as the changes, so a migration that fails halfway is not recorded. A
+// migration whose replaced migration was applied only gets its row.
+func apply(ctx context.Context, db *sql.DB, m migration, recordOnly bool) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if !recordOnly {
+		if err := m.up(tx); err != nil {
+			return fmt.Errorf("migration %s: %w", m.name, err)
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, "INSERT INTO migrations (name) VALUES (?)", m.name); err != nil {
+		return fmt.Errorf("record migration %s: %w", m.name, err)
+	}
+
+	return tx.Commit()
+}
