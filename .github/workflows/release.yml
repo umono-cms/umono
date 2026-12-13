@@ -89,6 +89,25 @@ jobs:
           done
           exit "$failed"
 
+      # The owner signs checksums.txt, which binds every file of the release to
+      # the signature. Each archive and umono.json has a line in it, and every
+      # line holds.
+      - name: Check checksums.txt
+        run: |
+          files="$RUNNER_TEMP/release-files"
+          mkdir -p "$files"
+          cp dist/*.tar.gz dist/checksums.txt umono.json "$files"
+          cd "$files"
+          failed=0
+          for file in *.tar.gz umono.json; do
+            if ! cut -d ' ' -f 3 checksums.txt | grep -qxF "$file"; then
+              echo "::error::checksums.txt has no line for $file."
+              failed=1
+            fi
+          done
+          sha256sum --check --strict checksums.txt || failed=1
+          exit "$failed"
+
       - name: Keep the release files for the release job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
