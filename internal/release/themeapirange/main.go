@@ -13,41 +13,10 @@ import (
 	"log"
 	"os"
 	"os/exec"
-	"regexp"
-	"strconv"
 	"strings"
+
+	"github.com/umono-cms/umono/internal/release/releasetag"
 )
-
-// tagRegexp matches a release tag of the form vMAJOR.MINOR.PATCH.
-var tagRegexp = regexp.MustCompile(`^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
-
-// version is a release version of the form vMAJOR.MINOR.PATCH.
-type version struct {
-	major int
-	minor int
-	patch int
-}
-
-// parseTag parses a tag of the form vMAJOR.MINOR.PATCH.
-func parseTag(tag string) (version, error) {
-	match := tagRegexp.FindStringSubmatch(tag)
-	if match == nil {
-		return version{}, fmt.Errorf("tag %q is not of the form vMAJOR.MINOR.PATCH", tag)
-	}
-	major, err := strconv.Atoi(match[1])
-	if err != nil {
-		return version{}, fmt.Errorf("tag %q is not of the form vMAJOR.MINOR.PATCH", tag)
-	}
-	minor, err := strconv.Atoi(match[2])
-	if err != nil {
-		return version{}, fmt.Errorf("tag %q is not of the form vMAJOR.MINOR.PATCH", tag)
-	}
-	patch, err := strconv.Atoi(match[3])
-	if err != nil {
-		return version{}, fmt.Errorf("tag %q is not of the form vMAJOR.MINOR.PATCH", tag)
-	}
-	return version{major: major, minor: minor, patch: patch}, nil
-}
 
 // themeAPIRange is the Theme API range of a release: the oldest and the
 // current version of the Theme API it supports.
@@ -81,10 +50,10 @@ func readRange(dir, tag string) (themeAPIRange, error) {
 
 // previousTag returns the tag of the patch release before v in the same minor
 // version, from the git repository in dir.
-func previousTag(dir string, v version) (string, error) {
-	out, err := gitOutput(dir, "tag", "--list", fmt.Sprintf("v%d.%d.*", v.major, v.minor))
+func previousTag(dir string, v releasetag.Version) (string, error) {
+	out, err := gitOutput(dir, "tag", "--list", fmt.Sprintf("v%d.%d.*", v.Major, v.Minor))
 	if err != nil {
-		return "", fmt.Errorf("git tag --list v%d.%d.*: %w", v.major, v.minor, err)
+		return "", fmt.Errorf("git tag --list v%d.%d.*: %w", v.Major, v.Minor, err)
 	}
 	previous := ""
 	previousPatch := -1
@@ -93,20 +62,20 @@ func previousTag(dir string, v version) (string, error) {
 		if tag == "" {
 			continue
 		}
-		parsed, err := parseTag(tag)
+		parsed, err := releasetag.Parse(tag)
 		if err != nil {
 			continue
 		}
-		if parsed.major != v.major || parsed.minor != v.minor || parsed.patch >= v.patch {
+		if parsed.Major != v.Major || parsed.Minor != v.Minor || parsed.Patch >= v.Patch {
 			continue
 		}
-		if parsed.patch > previousPatch {
+		if parsed.Patch > previousPatch {
 			previous = tag
-			previousPatch = parsed.patch
+			previousPatch = parsed.Patch
 		}
 	}
 	if previous == "" {
-		return "", fmt.Errorf("no tag before v%d.%d.%d in v%d.%d", v.major, v.minor, v.patch, v.major, v.minor)
+		return "", fmt.Errorf("no tag before v%d.%d.%d in v%d.%d", v.Major, v.Minor, v.Patch, v.Major, v.Minor)
 	}
 	return previous, nil
 }
@@ -114,11 +83,11 @@ func previousTag(dir string, v version) (string, error) {
 // check checks that the patch release at the tag keeps the Theme API range of
 // the previous tag of its minor, in the git repository in dir.
 func check(dir, tag string) (string, error) {
-	v, err := parseTag(tag)
+	v, err := releasetag.Parse(tag)
 	if err != nil {
 		return "", err
 	}
-	if v.patch == 0 {
+	if v.Patch == 0 {
 		return fmt.Sprintf("%s is not a patch release; there is nothing to compare", tag), nil
 	}
 	previous, err := previousTag(dir, v)
