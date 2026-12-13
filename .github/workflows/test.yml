@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 # Umono builds without CGO. A dependency that needs CGO fails the tests here
 # instead of the release.
 env:
@@ -14,8 +17,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
       - run: go test ./...
@@ -23,15 +28,22 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
 
       - name: Install TailwindCSS CLI
+        env:
+          TAILWIND_VERSION: v4.1.18
+          # sha256sums.txt of the Tailwind release.
+          TAILWIND_SHA256: 737becf8d4ad1115ea98df69fa94026d402ca8feb91306a035b5b004167da8dd
         run: |
           mkdir -p bin
-          curl -sL https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.18/tailwindcss-linux-x64 -o bin/tailwindcss
+          curl -fsSL "https://github.com/tailwindlabs/tailwindcss/releases/download/$TAILWIND_VERSION/tailwindcss-linux-x64" -o bin/tailwindcss
+          echo "$TAILWIND_SHA256  bin/tailwindcss" | sha256sum --check --strict -
           chmod +x bin/tailwindcss
 
       - name: Generate style.css
@@ -47,7 +59,7 @@ jobs:
 
       - name: Upload traces and screenshots
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: e2e-artifacts
           path: ${{ runner.temp }}/e2e-artifacts
