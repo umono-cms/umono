@@ -15,6 +15,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/template/html/v2"
 	"github.com/umono-cms/themecore"
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/models"
@@ -279,7 +280,7 @@ func TestThemesActivateOutdated(t *testing.T) {
 }
 
 func TestThemesActivateContractSignature(t *testing.T) {
-	app, ts := newThemesTestApp(t, &fakeThemeRegistry{err: fmt.Errorf("umono/page@v0.1: %w", fmt.Errorf("%w: line 2: signature does not match the contract", themecore.ErrContractSignature))})
+	app, ts := newThemesTestApp(t, &fakeThemeRegistry{err: fmt.Errorf("umono/page@v0.1: %w", fmt.Errorf("contract %w: line 2: signature does not match the file", trust.ErrSignature))})
 
 	status, body := htmxPost(t, app, "/admin/settings/themes/activate", url.Values{"path": {"acme/minimal/0.1.0"}})
 	if got, want := status, http.StatusOK; got != want {
@@ -290,7 +291,7 @@ func TestThemesActivateContractSignature(t *testing.T) {
 			t.Fatalf("body = %q, want to contain %q", body, want)
 		}
 	}
-	for _, unwanted := range []string{"signature does not match the contract", "line 2"} {
+	for _, unwanted := range []string{"signature does not match the file", "line 2"} {
 		if strings.Contains(body, unwanted) {
 			t.Fatalf("body = %q, want to not contain %q", body, unwanted)
 		}
