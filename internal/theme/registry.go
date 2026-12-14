@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/umono-cms/themecore"
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/models"
 )
 
@@ -93,7 +93,7 @@ func (r Registry) Verify(ctx context.Context, ref models.Contract, src []byte) e
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrRegistryUnreachable, err)
 	}
-	if err := themecore.VerifyContractSignature(src, sig, ref.Ref()); err != nil {
+	if err := trust.Contract().Verify(src, sig, ref.Ref()); err != nil {
 		return fmt.Errorf("%s: %w", ref.Ref(), err)
 	}
 	return nil

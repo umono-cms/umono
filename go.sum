@@ -103,6 +103,8 @@ github.com/umono-cms/crypto v0.1.0 h1:xKKlLKxroXVIf4oUecWneaTh1NX3TuO3QKaMwMUt9d
 github.com/umono-cms/crypto v0.1.0/go.mod h1:SPx8bAPC9Z2GzcwJTti4vO2yqeziTRzb0S91BGCFn5g=
 github.com/umono-cms/themecore v0.3.0 h1:Futp/n9c1rxyJV1EjFiRXD19xewiH4G4nVREmegwzXM=
 github.com/umono-cms/themecore v0.3.0/go.mod h1:ZI/3OBLosHP+TPnj1fGVLaXaqDJv7A+ikkpmSAPIjdM=
+github.com/umono-cms/trust v0.1.0 h1:uPSt86xb5yMKNOgKwIyHWtiqusDlABCfHUVyNxXV2f0=
+github.com/umono-cms/trust v0.1.0/go.mod h1:CBLudI7vIr6Zic+/3oNl5LC9qcxtaJA+gB/UVS6QAEI=
 github.com/valyala/bytebufferpool v1.0.0 h1:GqA5TC/0021Y/b9FG4Oi9Mr3q7XYx6KllzawFIhcdPw=
 github.com/valyala/bytebufferpool v1.0.0/go.mod h1:6bBcMArwyJ5K/AmCkWv1jt77kVWyCJ6HpOuEn7z0Csc=
 github.com/valyala/fasthttp v1.70.0 h1:LAhMGcWk13QZWm85+eg8ZBNbrq5mnkWFGbHMUJHIdXA=

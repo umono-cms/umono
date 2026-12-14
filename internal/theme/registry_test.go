@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/umono-cms/themecore"
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/models"
 )
 
@@ -104,8 +104,8 @@ func TestRegistryVerifyRejectsChangedContract(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Verify returned nil, want error")
 	}
-	if !errors.Is(err, themecore.ErrContractSignature) {
-		t.Fatalf("err = %v, want ErrContractSignature", err)
+	if !errors.Is(err, trust.ErrSignature) {
+		t.Fatalf("err = %v, want trust.ErrSignature", err)
 	}
 }
 
@@ -130,8 +130,8 @@ func TestRegistryVerifyRejectsChangedSignature(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Verify returned nil, want error")
 	}
-	if !errors.Is(err, themecore.ErrContractSignature) {
-		t.Fatalf("err = %v, want ErrContractSignature", err)
+	if !errors.Is(err, trust.ErrSignature) {
+		t.Fatalf("err = %v, want trust.ErrSignature", err)
 	}
 }
 
@@ -151,8 +151,8 @@ func TestRegistryVerifyRejectsAnotherRef(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Verify returned nil, want error")
 	}
-	if !errors.Is(err, themecore.ErrContractSignature) {
-		t.Fatalf("err = %v, want ErrContractSignature", err)
+	if !errors.Is(err, trust.ErrSignature) {
+		t.Fatalf("err = %v, want trust.ErrSignature", err)
 	}
 }
 
@@ -170,8 +170,8 @@ func TestRegistryVerifyReadsAtMost4KiB(t *testing.T) {
 	if err == nil {
 		t.Fatalf("Verify returned nil, want error")
 	}
-	if !errors.Is(err, themecore.ErrContractSignature) {
-		t.Fatalf("err = %v, want ErrContractSignature", err)
+	if !errors.Is(err, trust.ErrSignature) {
+		t.Fatalf("err = %v, want trust.ErrSignature", err)
 	}
 	if errors.Is(err, ErrRegistryUnreachable) {
 		t.Fatalf("err = %v, want no ErrRegistryUnreachable", err)

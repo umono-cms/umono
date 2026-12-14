@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/themecore"
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/view"
 )
@@ -70,15 +71,14 @@ func (h *settingsHandler) RenderThemePages(c *fiber.Ctx) error {
 
 // failure joins the translated headline of a failed action and its reason.
 // An error that wraps themecore.ErrOutdated is shown as the out of date
-// message instead of its raw text. An error that wraps
-// themecore.ErrContractSignature is shown as one message, the contract in the
-// package is not the published contract, whatever step of the verification
-// failed.
+// message instead of its raw text. An error that wraps trust.ErrSignature is
+// shown as one message, the contract in the package is not the published
+// contract, whatever step of the verification failed.
 func failure(c *fiber.Ctx, key string, err error) string {
 	if errors.Is(err, themecore.ErrOutdated) {
 		return translate(c, key) + ": " + translate(c, "settings.themes.outdated")
 	}
-	if errors.Is(err, themecore.ErrContractSignature) {
+	if errors.Is(err, trust.ErrSignature) {
 		return translate(c, key) + ": " + translate(c, "settings.themes.contract_signature")
 	}
 	return translate(c, key) + ": " + err.Error()
