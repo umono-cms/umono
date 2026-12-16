@@ -24,6 +24,7 @@ type adminRequest struct {
 	form     url.Values // the urlencoded body, if any
 	htmx     bool       // send HX-Request: true
 	signedIn bool       // send the session cookie of the admin
+	cookie   string     // the Cookie header to send instead, if not empty
 }
 
 // newAdminApp builds the app with the content of seedContent and returns it
@@ -111,6 +112,9 @@ func checkAdminResponses(t *testing.T, app http.Handler, responses string, ids m
 			if r.signedIn {
 				req.Header.Set("Cookie", cookie)
 			}
+			if r.cookie != "" {
+				req.Header.Set("Cookie", r.cookie)
+			}
 
 			got := visitorResponse(t, serve(t, app, req))
 			file := filepath.Join(responses, r.name+".golden")
@@ -197,5 +201,42 @@ func TestAdminPagesInAnotherLanguage(t *testing.T) {
 	checkAdminResponses(t, app, responses, ids, []adminRequest{
 		{name: "settings-general-tr", method: http.MethodGet, path: "/admin/settings/general", signedIn: true},
 		{name: "login-tr", method: http.MethodGet, path: "/admin/login"},
+	})
+}
+
+// TestAdminGuards pins how the middlewares of the admin interface answer:
+// a request without a session is sent to the login page, the login page
+// sends a signed-in admin to the admin interface, and the htmx-only routes
+// answer other requests with 404. The redirects carry the language of the
+// admin interface in Content-Language.
+func TestAdminGuards(t *testing.T) {
+	responses := adminResponses(t)
+	app, ids := newAdminApp(t, "")
+
+	unknown := "session_id=" + strings.Repeat("0", 64)
+
+	checkAdminResponses(t, app, responses, ids, []adminRequest{
+		{name: "guard-page", method: http.MethodGet, path: "/admin/settings/general"},
+		{name: "guard-page-htmx", method: http.MethodGet, path: "/admin/settings/general", htmx: true},
+		{name: "guard-index", method: http.MethodGet, path: "/admin"},
+		{name: "guard-htmx-only", method: http.MethodGet, path: "/admin/site-pages/list"},
+		{name: "guard-post-htmx", method: http.MethodPost, path: "/admin/site-pages", htmx: true,
+			form: url.Values{"name": {"New"}, "slug": {"new"}}},
+		{name: "guard-unknown-session", method: http.MethodGet, path: "/admin/settings/general", cookie: unknown},
+		{name: "guard-unknown-session-htmx", method: http.MethodGet, path: "/admin/settings/general", htmx: true, cookie: unknown},
+		{name: "guest-login", method: http.MethodGet, path: "/admin/login", signedIn: true},
+		{name: "guest-login-htmx", method: http.MethodGet, path: "/admin/login", htmx: true, signedIn: true},
+		{name: "login-htmx", method: http.MethodGet, path: "/admin/login", htmx: true},
+		{name: "htmx-only-get", method: http.MethodGet, path: "/admin/site-pages/list", signedIn: true},
+		{name: "htmx-only-post", method: http.MethodPost, path: "/admin/options/robots-txt", signedIn: true,
+			form: url.Values{"robots_txt": {"User-agent: *"}}},
+		{name: "htmx-only-delete", method: http.MethodDelete, path: "/admin/components/:id", signedIn: true},
+		{name: "htmx-only-logout", method: http.MethodPost, path: "/admin/logout", signedIn: true},
+	})
+
+	trApp, trIDs := newAdminApp(t, "tr")
+	checkAdminResponses(t, trApp, responses, trIDs, []adminRequest{
+		{name: "guard-page-tr", method: http.MethodGet, path: "/admin/settings/general"},
+		{name: "guard-page-htmx-tr", method: http.MethodGet, path: "/admin/settings/general", htmx: true},
 	})
 }
