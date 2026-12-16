@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/gofiber/fiber/v2"
-
 	"github.com/umono-cms/umono/internal/favicon"
 	"github.com/umono-cms/umono/internal/service"
 )
@@ -105,11 +103,12 @@ func NewFaviconSettingsHandler(store FaviconStore) *FaviconSettingsHandler {
 // field of the settings. The file is read up to the size of the largest
 // favicon and one byte more, so a bigger file is not read whole: the store
 // rejects it.
-func (h *FaviconSettingsHandler) Upload(c *fiber.Ctx) error {
-	fileHeader, err := c.FormFile("favicon")
+func (h *FaviconSettingsHandler) Upload(w http.ResponseWriter, r *http.Request) error {
+	fileHeader, err := formFile(r, "favicon")
 	if err != nil {
 		return h.renderField(
-			c,
+			w,
+			r,
 			false,
 			"settings.general.favicon_not_saved",
 			"settings.general.favicon_file_required_description",
@@ -131,14 +130,16 @@ func (h *FaviconSettingsHandler) Upload(c *fiber.Ctx) error {
 		switch {
 		case errors.Is(err, favicon.ErrTooLarge):
 			return h.renderField(
-				c,
+				w,
+				r,
 				false,
 				"settings.general.favicon_not_saved",
 				"settings.general.favicon_too_large_description",
 			)
 		case errors.Is(err, favicon.ErrFormat):
 			return h.renderField(
-				c,
+				w,
+				r,
 				false,
 				"settings.general.favicon_not_saved",
 				"settings.general.favicon_invalid_format_description",
@@ -149,7 +150,8 @@ func (h *FaviconSettingsHandler) Upload(c *fiber.Ctx) error {
 	}
 
 	return h.renderField(
-		c,
+		w,
+		r,
 		true,
 		"settings.general.favicon_saved",
 		"settings.general.favicon_saved_description",
@@ -158,13 +160,14 @@ func (h *FaviconSettingsHandler) Upload(c *fiber.Ctx) error {
 
 // Remove removes the favicon of the site and answers with the favicon field
 // of the settings.
-func (h *FaviconSettingsHandler) Remove(c *fiber.Ctx) error {
+func (h *FaviconSettingsHandler) Remove(w http.ResponseWriter, r *http.Request) error {
 	if err := h.store.Remove(); err != nil {
 		return err
 	}
 
 	return h.renderField(
-		c,
+		w,
+		r,
 		true,
 		"settings.general.favicon_removed",
 		"settings.general.favicon_removed_description",
@@ -174,12 +177,12 @@ func (h *FaviconSettingsHandler) Remove(c *fiber.Ctx) error {
 // renderField answers with the favicon field of the settings. The address of
 // the favicon is put into the locals again: the middleware that sets it ran
 // before the change, so the field and the page show the favicon as it is now.
-func (h *FaviconSettingsHandler) renderField(c *fiber.Ctx, success bool, titleKey, messageKey string) error {
-	c.Locals(faviconHrefLocal, faviconHref(h.store))
+func (h *FaviconSettingsHandler) renderField(w http.ResponseWriter, r *http.Request, success bool, titleKey, messageKey string) error {
+	r = withFaviconHref(r, faviconHref(h.store))
 
-	return Render(c, "partials/settings-favicon", fiber.Map{
+	return render(w, r, "partials/settings-favicon", map[string]any{
 		"FaviconStatusSuccess": success,
-		"FaviconStatusTitle":   translate(c, titleKey),
-		"FaviconStatusMessage": translate(c, messageKey),
+		"FaviconStatusTitle":   translate(r, titleKey),
+		"FaviconStatusMessage": translate(r, messageKey),
 	})
 }

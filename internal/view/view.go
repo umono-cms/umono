@@ -1,14 +1,12 @@
 package view
 
-import "github.com/gofiber/fiber/v2"
-
 type ViewData interface {
 	Key() string
 	Value() any
 }
 
-func View(vd ...ViewData) fiber.Map {
-	output := fiber.Map{}
+func View(vd ...ViewData) map[string]any {
+	output := map[string]any{}
 	for _, d := range vd {
 		output[d.Key()] = d.Value()
 	}

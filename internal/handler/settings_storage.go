@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/service"
 )
@@ -64,21 +64,21 @@ type storageTestResult struct {
 	Message string
 }
 
-func (h *settingsHandler) RenderStorageIndex(c *fiber.Ctx) error {
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, "", ""),
+func (h *settingsHandler) RenderStorageIndex(w http.ResponseWriter, r *http.Request) error {
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, "", ""),
 		HasSelection: false,
 	})
 }
 
-func (h *settingsHandler) RenderStorageNew(c *fiber.Ctx) error {
+func (h *settingsHandler) RenderStorageNew(w http.ResponseWriter, r *http.Request) error {
 	page := storagePageData{
-		List:         h.buildStorageList(c, "", "new"),
+		List:         h.buildStorageList(r, "", "new"),
 		HasSelection: true,
 		IsCreateMode: true,
 		Storage: storageFormData{
 			Type:       models.StorageTypeS3,
-			TypeLabel:  translate(c, "settings.storage.type.s3"),
+			TypeLabel:  translate(r, "settings.storage.type.s3"),
 			SubmitURL:  "/admin/settings/storage",
 			CancelURL:  "/admin/settings/storage",
 			BackURL:    "/admin/settings/storage",
@@ -89,79 +89,83 @@ func (h *settingsHandler) RenderStorageNew(c *fiber.Ctx) error {
 		},
 	}
 
-	return h.renderStorage(c, page)
+	return h.renderStorage(w, r, page)
 }
 
-func (h *settingsHandler) RenderStorageShow(c *fiber.Ctx) error {
-	storage, err := h.storageService.GetByID(c.Params("id"))
+func (h *settingsHandler) RenderStorageShow(w http.ResponseWriter, r *http.Request) error {
+	storage, err := h.storageService.GetByID(r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, service.ErrStorageNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, storage.ID, ""),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, storage.ID, ""),
 		HasSelection: true,
-		Storage:      h.buildStorageFormData(c, storage, map[string]string{}, ""),
+		Storage:      h.buildStorageFormData(r, storage, map[string]string{}, ""),
 	})
 }
 
-func (h *settingsHandler) CreateStorage(c *fiber.Ctx) error {
-	input := storageInputFromRequest(c)
+func (h *settingsHandler) CreateStorage(w http.ResponseWriter, r *http.Request) error {
+	input := storageInputFromRequest(r)
 	storage, err := h.storageService.CreateS3(input)
 	if err != nil {
-		return h.renderStorageCreateError(c, input, err)
+		return h.renderStorageCreateError(w, r, input, err)
 	}
 	if err := h.persistDefaultStorageSelection(input.IsDefault, storage.ID, ""); err != nil {
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	testResult := h.runStorageTest(c, storage.ID)
-	form := h.buildStorageFormData(c, storage, map[string]string{}, "")
+	testResult := h.runStorageTest(r, storage.ID)
+	form := h.buildStorageFormData(r, storage, map[string]string{}, "")
 	form.TestResult = &testResult
 
-	c.Set("HX-Push-Url", "/admin/settings/storage/"+storage.ID)
+	w.Header().Set("HX-Push-Url", "/admin/settings/storage/"+storage.ID)
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, storage.ID, ""),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, storage.ID, ""),
 		HasSelection: true,
 		Storage:      form,
 	})
 }
 
-func (h *settingsHandler) UpdateStorage(c *fiber.Ctx) error {
-	id := c.Params("id")
-	input := storageInputFromRequest(c)
+func (h *settingsHandler) UpdateStorage(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	input := storageInputFromRequest(r)
 	storage, err := h.storageService.UpdateS3(id, input)
 	if err != nil {
 		if errors.Is(err, service.ErrStorageNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 		if errors.Is(err, service.ErrStorageReadonly) {
 			current, getErr := h.storageService.GetByID(id)
 			if getErr != nil {
-				return c.SendStatus(fiber.StatusNotFound)
+				SendStatus(w, http.StatusNotFound)
+				return nil
 			}
-			return h.renderStorage(c, storagePageData{
-				List:         h.buildStorageList(c, current.ID, ""),
+			return h.renderStorage(w, r, storagePageData{
+				List:         h.buildStorageList(r, current.ID, ""),
 				HasSelection: true,
 				Storage: h.buildStorageFormData(
-					c,
+					r,
 					current,
 					map[string]string{},
-					translate(c, "settings.storage.local.readonly_notice"),
+					translate(r, "settings.storage.local.readonly_notice"),
 				),
 			})
 		}
 
 		current, getErr := h.storageService.GetByID(id)
 		if getErr != nil {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 
-		form := h.buildStorageFormData(c, current, storageErrors(c, err), "")
+		form := h.buildStorageFormData(r, current, storageErrors(r, err), "")
 		form.Name = input.Name
 		form.IsDefault = input.IsDefault
 		form.Endpoint = input.Endpoint
@@ -169,104 +173,109 @@ func (h *settingsHandler) UpdateStorage(c *fiber.Ctx) error {
 		form.Bucket = input.Bucket
 		form.AccessKey = input.AccessKey
 
-		return h.renderStorage(c, storagePageData{
-			List:         h.buildStorageList(c, current.ID, ""),
+		return h.renderStorage(w, r, storagePageData{
+			List:         h.buildStorageList(r, current.ID, ""),
 			HasSelection: true,
 			Storage:      form,
 		})
 	}
 	if err := h.persistDefaultStorageSelection(input.IsDefault, storage.ID, id); err != nil {
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	c.Set("HX-Push-Url", "/admin/settings/storage/"+storage.ID)
+	w.Header().Set("HX-Push-Url", "/admin/settings/storage/"+storage.ID)
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, storage.ID, ""),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, storage.ID, ""),
 		HasSelection: true,
-		Storage:      h.buildStorageFormData(c, storage, map[string]string{}, ""),
+		Storage:      h.buildStorageFormData(r, storage, map[string]string{}, ""),
 	})
 }
 
-func (h *settingsHandler) TestStorage(c *fiber.Ctx) error {
-	id := c.Params("id")
+func (h *settingsHandler) TestStorage(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
 	storage, err := h.storageService.GetByID(id)
 	if err != nil {
 		if errors.Is(err, service.ErrStorageNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 	if storage.Type != models.StorageTypeS3 {
-		return c.SendStatus(fiber.StatusBadRequest)
+		SendStatus(w, http.StatusBadRequest)
+		return nil
 	}
 
-	form := h.buildStorageFormData(c, storage, map[string]string{}, "")
-	testResult := h.runStorageTest(c, id)
+	form := h.buildStorageFormData(r, storage, map[string]string{}, "")
+	testResult := h.runStorageTest(r, id)
 	form.TestResult = &testResult
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, storage.ID, ""),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, storage.ID, ""),
 		HasSelection: true,
 		Storage:      form,
 	})
 }
 
-func (h *settingsHandler) DeleteStorage(c *fiber.Ctx) error {
-	id := c.Params("id")
+func (h *settingsHandler) DeleteStorage(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
 	storage, err := h.storageService.GetByID(id)
 	if err != nil {
 		if errors.Is(err, service.ErrStorageNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
 	deleteState := h.storageService.DeleteState(storage, h.optionService.GetDefaultStorageID())
 	if !deleteState.CanDelete {
-		return h.renderStorage(c, storagePageData{
-			List:         h.buildStorageList(c, storage.ID, ""),
+		return h.renderStorage(w, r, storagePageData{
+			List:         h.buildStorageList(r, storage.ID, ""),
 			HasSelection: true,
-			Storage:      h.buildStorageFormData(c, storage, map[string]string{}, ""),
+			Storage:      h.buildStorageFormData(r, storage, map[string]string{}, ""),
 		})
 	}
 
 	if err := h.storageService.Delete(id); err != nil {
 		if errors.Is(err, service.ErrStorageNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 		if errors.Is(err, service.ErrStorageDeleteRestricted) {
-			storage, getErr := h.storageService.GetByID(c.Params("id"))
+			storage, getErr := h.storageService.GetByID(r.PathValue("id"))
 			if getErr != nil {
-				return c.SendStatus(fiber.StatusNotFound)
+				SendStatus(w, http.StatusNotFound)
+				return nil
 			}
 
-			return h.renderStorage(c, storagePageData{
-				List:         h.buildStorageList(c, storage.ID, ""),
+			return h.renderStorage(w, r, storagePageData{
+				List:         h.buildStorageList(r, storage.ID, ""),
 				HasSelection: true,
 				Storage: h.buildStorageFormData(
-					c,
+					r,
 					storage,
 					map[string]string{},
-					translate(c, "settings.storage.delete_disabled.local"),
+					translate(r, "settings.storage.delete_disabled.local"),
 				),
 			})
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	c.Set("HX-Push-Url", "/admin/settings/storage")
+	w.Header().Set("HX-Push-Url", "/admin/settings/storage")
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, "", ""),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, "", ""),
 		HasSelection: false,
 	})
 }
 
-func (h *settingsHandler) renderStorageCreateError(c *fiber.Ctx, input service.StorageInput, err error) error {
+func (h *settingsHandler) renderStorageCreateError(w http.ResponseWriter, r *http.Request, input service.StorageInput, err error) error {
 	form := storageFormData{
 		Type:        models.StorageTypeS3,
-		TypeLabel:   translate(c, "settings.storage.type.s3"),
+		TypeLabel:   translate(r, "settings.storage.type.s3"),
 		Name:        input.Name,
 		IsDefault:   input.IsDefault,
 		Endpoint:    input.Endpoint,
@@ -277,36 +286,36 @@ func (h *settingsHandler) renderStorageCreateError(c *fiber.Ctx, input service.S
 		CancelURL:   "/admin/settings/storage",
 		BackURL:     "/admin/settings/storage",
 		PushURL:     "/admin/settings/storage/new",
-		Errors:      storageErrors(c, err),
-		GlobalError: storageGlobalError(c, err),
+		Errors:      storageErrors(r, err),
+		GlobalError: storageGlobalError(r, err),
 	}
 
-	return h.renderStorage(c, storagePageData{
-		List:         h.buildStorageList(c, "", "new"),
+	return h.renderStorage(w, r, storagePageData{
+		List:         h.buildStorageList(r, "", "new"),
 		HasSelection: true,
 		IsCreateMode: true,
 		Storage:      form,
 	})
 }
 
-func (h *settingsHandler) renderStorage(c *fiber.Ctx, page storagePageData) error {
+func (h *settingsHandler) renderStorage(w http.ResponseWriter, r *http.Request, page storagePageData) error {
 	partial := "partials/settings-storage"
 	layouts := []string{"layouts/settings", "layouts/admin"}
 
-	if isSettingsContentSwap(c) {
+	if isSettingsContentSwap(r) {
 		partial = "partials/htmx/settings-storage"
 		layouts = []string{}
 	}
 
-	return Render(c, partial, fiber.Map{
-		"SettingsUl":     h.settingsUl(c, "storage"),
+	return render(w, r, partial, map[string]any{
+		"SettingsUl":     h.settingsUl(r, "storage"),
 		"StoragePage":    page,
-		"DeleteConfirm":  translate(c, "settings.storage.delete_confirm"),
-		"ReadonlyNotice": translate(c, "settings.storage.local.readonly_notice"),
+		"DeleteConfirm":  translate(r, "settings.storage.delete_confirm"),
+		"ReadonlyNotice": translate(r, "settings.storage.local.readonly_notice"),
 	}, layouts...)
 }
 
-func (h *settingsHandler) buildStorageList(c *fiber.Ctx, activeID, createRoute string) []storageListItem {
+func (h *settingsHandler) buildStorageList(r *http.Request, activeID, createRoute string) []storageListItem {
 	storages := h.storageService.GetAll()
 	defaultStorageID := h.optionService.GetDefaultStorageID()
 	items := make([]storageListItem, 0, len(storages))
@@ -315,8 +324,8 @@ func (h *settingsHandler) buildStorageList(c *fiber.Ctx, activeID, createRoute s
 			ID:        storage.ID,
 			Name:      storage.Name,
 			Type:      storage.Type,
-			TypeLabel: storageTypeLabel(c, storage.Type),
-			Summary:   storageSummary(c, storage),
+			TypeLabel: storageTypeLabel(r, storage.Type),
+			Summary:   storageSummary(r, storage),
 			IsDefault: storage.ID == defaultStorageID,
 			IsActive:  storage.ID == activeID,
 		})
@@ -325,9 +334,9 @@ func (h *settingsHandler) buildStorageList(c *fiber.Ctx, activeID, createRoute s
 	if createRoute == "new" {
 		items = append(items, storageListItem{
 			ID:        "new",
-			Name:      translate(c, "settings.storage.new.title"),
-			TypeLabel: translate(c, "common.create"),
-			Summary:   translate(c, "settings.storage.new.description"),
+			Name:      translate(r, "settings.storage.new.title"),
+			TypeLabel: translate(r, "common.create"),
+			Summary:   translate(r, "settings.storage.new.description"),
 			IsActive:  true,
 		})
 	}
@@ -335,7 +344,7 @@ func (h *settingsHandler) buildStorageList(c *fiber.Ctx, activeID, createRoute s
 	return items
 }
 
-func (h *settingsHandler) buildStorageFormData(c *fiber.Ctx, storage models.Storage, errs map[string]string, globalError string) storageFormData {
+func (h *settingsHandler) buildStorageFormData(r *http.Request, storage models.Storage, errs map[string]string, globalError string) storageFormData {
 	defaultStorageID := h.optionService.GetDefaultStorageID()
 	deleteState := h.storageService.DeleteState(storage, defaultStorageID)
 
@@ -343,14 +352,14 @@ func (h *settingsHandler) buildStorageFormData(c *fiber.Ctx, storage models.Stor
 		ID:          storage.ID,
 		Name:        storage.Name,
 		Type:        storage.Type,
-		TypeLabel:   storageTypeLabel(c, storage.Type),
+		TypeLabel:   storageTypeLabel(r, storage.Type),
 		IsDefault:   storage.ID == defaultStorageID,
 		MediaCount:  deleteState.MediaCount,
 		CreatedAt:   storage.CreatedAt.Local().Format(time.DateTime),
 		UpdatedAt:   storage.UpdatedAt.Local().Format(time.DateTime),
 		IsReadonly:  storage.Type != models.StorageTypeS3,
 		CanDelete:   deleteState.CanDelete,
-		DeleteHint:  storageDeleteHint(c, deleteState),
+		DeleteHint:  storageDeleteHint(r, deleteState),
 		Errors:      errs,
 		GlobalError: globalError,
 		BackURL:     "/admin/settings/storage",
@@ -376,19 +385,19 @@ func (h *settingsHandler) buildStorageFormData(c *fiber.Ctx, storage models.Stor
 	return form
 }
 
-func storageInputFromRequest(c *fiber.Ctx) service.StorageInput {
+func storageInputFromRequest(r *http.Request) service.StorageInput {
 	return service.StorageInput{
-		Name:      c.FormValue("name"),
-		IsDefault: c.FormValue("is_default") != "",
-		Endpoint:  c.FormValue("endpoint"),
-		Region:    c.FormValue("region"),
-		Bucket:    c.FormValue("bucket"),
-		AccessKey: c.FormValue("access_key"),
-		SecretKey: c.FormValue("secret_key"),
+		Name:      r.FormValue("name"),
+		IsDefault: r.FormValue("is_default") != "",
+		Endpoint:  r.FormValue("endpoint"),
+		Region:    r.FormValue("region"),
+		Bucket:    r.FormValue("bucket"),
+		AccessKey: r.FormValue("access_key"),
+		SecretKey: r.FormValue("secret_key"),
 	}
 }
 
-func storageErrors(c *fiber.Ctx, err error) map[string]string {
+func storageErrors(r *http.Request, err error) map[string]string {
 	validationErr := &service.StorageValidationError{}
 	if !errors.As(err, &validationErr) {
 		return map[string]string{}
@@ -396,30 +405,30 @@ func storageErrors(c *fiber.Ctx, err error) map[string]string {
 
 	out := make(map[string]string, len(validationErr.FieldErrors))
 	for field, fieldErr := range validationErr.FieldErrors {
-		out[field] = translatedValidationError(c, fieldErr)
+		out[field] = translatedValidationError(r, fieldErr)
 	}
 	return out
 }
 
-func storageGlobalError(c *fiber.Ctx, err error) string {
+func storageGlobalError(r *http.Request, err error) string {
 	if _, ok := err.(*service.StorageValidationError); ok {
 		return ""
 	}
-	return translatedValidationError(c, err)
+	return translatedValidationError(r, err)
 }
 
-func storageTypeLabel(c *fiber.Ctx, storageType string) string {
+func storageTypeLabel(r *http.Request, storageType string) string {
 	switch storageType {
 	case models.StorageTypeLocal:
-		return translate(c, "settings.storage.type.local")
+		return translate(r, "settings.storage.type.local")
 	case models.StorageTypeS3:
-		return translate(c, "settings.storage.type.s3")
+		return translate(r, "settings.storage.type.s3")
 	default:
 		return storageType
 	}
 }
 
-func storageSummary(c *fiber.Ctx, storage models.Storage) string {
+func storageSummary(r *http.Request, storage models.Storage) string {
 	switch storage.Type {
 	case models.StorageTypeLocal:
 		return service.StorageConfigValue(storage, "root")
@@ -434,16 +443,16 @@ func storageSummary(c *fiber.Ctx, storage models.Storage) string {
 		}
 		return bucket + " • " + endpoint
 	default:
-		return translate(c, "settings.storage.type.unknown")
+		return translate(r, "settings.storage.type.unknown")
 	}
 }
 
-func storageDeleteHint(c *fiber.Ctx, state service.StorageDeleteState) string {
+func storageDeleteHint(r *http.Request, state service.StorageDeleteState) string {
 	if state.ReasonKey == "" {
 		return ""
 	}
 
-	return translate(c, state.ReasonKey)
+	return translate(r, state.ReasonKey)
 }
 
 func (h *settingsHandler) persistDefaultStorageSelection(isDefault bool, storageID, previousStorageID string) error {
@@ -457,47 +466,47 @@ func (h *settingsHandler) persistDefaultStorageSelection(isDefault bool, storage
 	return nil
 }
 
-func (h *settingsHandler) runStorageTest(c *fiber.Ctx, id string) storageTestResult {
-	ctx, cancel := context.WithTimeout(c.UserContext(), 20*time.Second)
+func (h *settingsHandler) runStorageTest(r *http.Request, id string) storageTestResult {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 
 	err := h.storageService.TestS3(ctx, id)
 	if err == nil {
 		return storageTestResult{
 			Success: true,
-			Title:   translate(c, "settings.storage.test.success_title"),
-			Message: translate(c, "settings.storage.test.success_description"),
+			Title:   translate(r, "settings.storage.test.success_title"),
+			Message: translate(r, "settings.storage.test.success_description"),
 		}
 	}
 
 	return storageTestResult{
 		Success: false,
-		Title:   translate(c, "settings.storage.test.failure_title"),
-		Message: storageTestErrorMessage(c, err),
+		Title:   translate(r, "settings.storage.test.failure_title"),
+		Message: storageTestErrorMessage(r, err),
 	}
 }
 
-func storageTestErrorMessage(c *fiber.Ctx, err error) string {
+func storageTestErrorMessage(r *http.Request, err error) string {
 	testErr := &service.StorageTestError{}
 	if errors.As(err, &testErr) {
 		return fmt.Sprintf(
 			"%s: %s",
-			storageTestStepLabel(c, testErr.Step),
-			translatedValidationError(c, testErr.Err),
+			storageTestStepLabel(r, testErr.Step),
+			translatedValidationError(r, testErr.Err),
 		)
 	}
 
-	return translatedValidationError(c, err)
+	return translatedValidationError(r, err)
 }
 
-func storageTestStepLabel(c *fiber.Ctx, step string) string {
+func storageTestStepLabel(r *http.Request, step string) string {
 	switch step {
 	case "put":
-		return translate(c, "settings.storage.test.step.put")
+		return translate(r, "settings.storage.test.step.put")
 	case "get":
-		return translate(c, "settings.storage.test.step.get")
+		return translate(r, "settings.storage.test.step.get")
 	case "delete":
-		return translate(c, "settings.storage.test.step.delete")
+		return translate(r, "settings.storage.test.step.delete")
 	default:
 		return step
 	}

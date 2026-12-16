@@ -3,8 +3,12 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"log"
+	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 
 	umono "github.com/umono-cms/umono"
@@ -18,10 +22,17 @@ import (
 type Func func(w http.ResponseWriter, r *http.Request) error
 
 func (f Func) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if err := f(w, r); err != nil {
-		log.Printf("error: %s %s: %v", r.Method, r.URL.Path, err)
-		SendStatus(w, http.StatusInternalServerError)
+	err := f(w, r)
+	if err == nil {
+		return
 	}
+	var status statusError
+	if errors.As(err, &status) {
+		SendStatus(w, int(status))
+		return
+	}
+	log.Printf("error: %s %s: %v", r.Method, r.URL.Path, err)
+	SendStatus(w, http.StatusInternalServerError)
 }
 
 // Redirect answers with code and the Location url, without a body.
@@ -106,4 +117,67 @@ func FiberLocals(r *http.Request) map[string]any {
 		"IsHTMX":         isHTMX(r),
 		faviconHrefLocal: r.Context().Value(faviconHrefKey{}),
 	}
+}
+
+// statusError is an error a handler returns to be answered with its status
+// code and status text, such as errBadRequest for a malformed ID.
+type statusError int
+
+func (e statusError) Error() string {
+	return http.StatusText(int(e))
+}
+
+const (
+	errBadRequest          = statusError(http.StatusBadRequest)
+	errNotFound            = statusError(http.StatusNotFound)
+	errInternalServerError = statusError(http.StatusInternalServerError)
+)
+
+// translatorOf returns the translator the middlewares give r.
+func translatorOf(r *http.Request) *i18n.Translator {
+	return i18n.FromContext(r.Context())
+}
+
+// queryInt returns the query value key of r as an int, 0 when it is missing
+// or not a number.
+func queryInt(r *http.Request, key string) int {
+	n, err := strconv.Atoi(r.URL.Query().Get(key))
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+// multipartMemory is how much of a multipart/form-data body is kept in
+// memory. The rest of its files are written to temporary files.
+const multipartMemory = 32 << 20
+
+// formFile returns the first file of the form field key of r.
+func formFile(r *http.Request, key string) (*multipart.FileHeader, error) {
+	if err := r.ParseMultipartForm(multipartMemory); err != nil {
+		return nil, err
+	}
+	files := r.MultipartForm.File[key]
+	if len(files) == 0 {
+		return nil, http.ErrMissingFile
+	}
+	return files[0], nil
+}
+
+// sendJSON answers with code and v as JSON.
+func sendJSON(w http.ResponseWriter, code int, v any) error {
+	body, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	send(w, code, body)
+	return nil
+}
+
+// sendText answers with code and text as plain text.
+func sendText(w http.ResponseWriter, code int, text string) error {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	send(w, code, []byte(text))
+	return nil
 }

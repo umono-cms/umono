@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/themecore"
 	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono"
@@ -67,7 +66,7 @@ func writeHandlerTheme(t *testing.T) string {
 	return dir
 }
 
-func newThemesTestAppWithDB(t *testing.T, reg service.ContractRegistry, middlewares ...fiber.Handler) (*fiber.App, *service.ThemeService, *gorm.DB) {
+func newThemesTestAppWithDB(t *testing.T, reg service.ContractRegistry, middlewares ...func(http.Handler) http.Handler) (http.Handler, *service.ThemeService, *gorm.DB) {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -87,19 +86,21 @@ func newThemesTestAppWithDB(t *testing.T, reg service.ContractRegistry, middlewa
 	)
 	h := NewSettingsHandler(service.NewSettingsService(), nil, nil, nil, ts)
 
-	app := fiber.New()
+	mux := http.NewServeMux()
+	mux.Handle("GET /admin/settings/themes", Func(h.RenderThemes))
+	mux.Handle("GET /admin/settings/themes/pages", Func(h.RenderThemePages))
+	mux.Handle("POST /admin/settings/themes/activate", Func(h.ActivateTheme))
+	mux.Handle("POST /admin/settings/themes/deactivate", Func(h.DeactivateTheme))
+
+	var app http.Handler = mux
 	for _, middleware := range middlewares {
-		app.Use(middleware)
+		app = middleware(app)
 	}
-	app.Get("/admin/settings/themes", h.RenderThemes)
-	app.Get("/admin/settings/themes/pages", h.RenderThemePages)
-	app.Post("/admin/settings/themes/activate", h.ActivateTheme)
-	app.Post("/admin/settings/themes/deactivate", h.DeactivateTheme)
 
 	return app, ts, db
 }
 
-func newThemesTestApp(t *testing.T, reg service.ContractRegistry) (*fiber.App, *service.ThemeService) {
+func newThemesTestApp(t *testing.T, reg service.ContractRegistry) (http.Handler, *service.ThemeService) {
 	t.Helper()
 	app, ts, _ := newThemesTestAppWithDB(t, reg)
 	return app, ts
@@ -114,26 +115,24 @@ func loadThemesTestBundle(t *testing.T) *i18n.Bundle {
 	return bundle
 }
 
-func newThemesTestAppEnglish(t *testing.T, reg service.ContractRegistry) (*fiber.App, *service.ThemeService) {
+func newThemesTestAppEnglish(t *testing.T, reg service.ContractRegistry) (http.Handler, *service.ThemeService) {
 	t.Helper()
 	bundle := loadThemesTestBundle(t)
-	app, ts, _ := newThemesTestAppWithDB(t, reg, func(c *fiber.Ctx) error {
-		c.Locals("I18n", bundle.Translator("en"))
-		return c.Next()
+	app, ts, _ := newThemesTestAppWithDB(t, reg, func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(i18n.NewContext(r.Context(), bundle.Translator("en"))))
+		})
 	})
 	return app, ts
 }
 
-func htmxPost(t *testing.T, app *fiber.App, path string, form url.Values) (int, string) {
+func htmxPost(t *testing.T, app http.Handler, path string, form url.Values) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 	req.Header.Set("HX-Target", "settings-content")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("io.ReadAll() error = %v", err)
@@ -143,15 +142,12 @@ func htmxPost(t *testing.T, app *fiber.App, path string, form url.Values) (int, 
 
 // htmxGet requests path as the settings screens do and returns the status
 // and the body.
-func htmxGet(t *testing.T, app *fiber.App, path string) (int, string) {
+func htmxGet(t *testing.T, app http.Handler, path string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Header.Set("HX-Request", "true")
 	req.Header.Set("HX-Target", "settings-content")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("io.ReadAll() error = %v", err)
@@ -193,10 +189,7 @@ func TestThemesPageListsTheGroups(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/admin/settings/themes", nil)
 	req.Header.Set("HX-Request", "true")
 	req.Header.Set("HX-Target", "settings-content")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}
@@ -352,10 +345,7 @@ func TestThemePagesRedirectsABadContract(t *testing.T) {
 	app, _ := newThemesTestApp(t, &fakeThemeRegistry{})
 
 	req := httptest.NewRequest(http.MethodGet, "/admin/settings/themes/pages?contract=nope", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	if got, want := resp.StatusCode, http.StatusSeeOther; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}

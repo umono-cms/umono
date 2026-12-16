@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"net/http"
 	"strconv"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/service"
 )
 
@@ -23,14 +23,13 @@ func NewPreviewHandler(sps *service.SitePageService, cs *service.ComponentServic
 // RenderSitePagePreview -> SitePageReview
 // RenderComponentPreview -> ComponentPreview
 
-func (h *previewHandler) RenderSitePagePreview(c *fiber.Ctx) error {
-	var req struct {
-		Content string `form:"content"`
-		Layout  string `form:"layout"`
-	}
-
-	if err := c.BodyParser(&req); err != nil {
-		return err
+func (h *previewHandler) RenderSitePagePreview(w http.ResponseWriter, r *http.Request) error {
+	req := struct {
+		Content string
+		Layout  string
+	}{
+		Content: r.FormValue("content"),
+		Layout:  r.FormValue("layout"),
 	}
 
 	contractID, layoutID, err := bindingValue(req.Layout)
@@ -39,41 +38,40 @@ func (h *previewHandler) RenderSitePagePreview(c *fiber.Ctx) error {
 	}
 
 	pageID := uint64(0)
-	if n, err := strconv.ParseUint(c.FormValue("id"), 10, 0); err == nil {
+	if n, err := strconv.ParseUint(r.FormValue("id"), 10, 0); err == nil {
 		pageID = n
 	}
 
-	output, diagnostics := sitePagePreviewBound(c.UserContext(), h.sitePageService, uint(pageID), req.Content, contractID, layoutID)
+	output, diagnostics := sitePagePreviewBound(r.Context(), h.sitePageService, uint(pageID), req.Content, contractID, layoutID)
 
-	return Render(c, "partials/editor-preview", fiber.Map{
+	return render(w, r, "partials/editor-preview", map[string]any{
 		"Output":      output,
 		"Diagnostics": diagnostics,
 	})
 }
 
-func (h *previewHandler) RenderComponentPreview(c *fiber.Ctx) error {
-	var req struct {
-		Content string `form:"content"`
-		Name    string `form:"name"`
+func (h *previewHandler) RenderComponentPreview(w http.ResponseWriter, r *http.Request) error {
+	req := struct {
+		Content string
+		Name    string
+	}{
+		Content: r.FormValue("content"),
+		Name:    r.FormValue("name"),
 	}
 
-	if err := c.BodyParser(&req); err != nil {
-		return err
-	}
+	output, diagnostics := componentPreview(r.Context(), h.componentService, req.Name, req.Content)
 
-	output, diagnostics := componentPreview(c.UserContext(), h.componentService, req.Name, req.Content)
-
-	return Render(c, "partials/editor-preview", fiber.Map{
+	return render(w, r, "partials/editor-preview", map[string]any{
 		"Output":      output,
 		"Diagnostics": diagnostics,
 	})
 }
 
-func (h *previewHandler) NotFoundPagePreview(c *fiber.Ctx) error {
-	content := c.FormValue("content")
-	layout := c.FormValue("layout")
+func (h *previewHandler) NotFoundPagePreview(w http.ResponseWriter, r *http.Request) error {
+	content := r.FormValue("content")
+	layout := r.FormValue("layout")
 	if content == "" && layout == "" {
-		_, content = localizedNotFoundDefaults(c)
+		_, content = localizedNotFoundDefaults(r)
 	}
 
 	contractID, layoutID, err := bindingValue(layout)
@@ -81,9 +79,9 @@ func (h *previewHandler) NotFoundPagePreview(c *fiber.Ctx) error {
 		return err
 	}
 
-	output, diagnostics := sitePagePreviewBound(c.UserContext(), h.sitePageService, 0, content, contractID, layoutID)
+	output, diagnostics := sitePagePreviewBound(r.Context(), h.sitePageService, 0, content, contractID, layoutID)
 
-	return Render(c, "partials/editor-preview", fiber.Map{
+	return render(w, r, "partials/editor-preview", map[string]any{
 		"Output":      output,
 		"Diagnostics": diagnostics,
 	})

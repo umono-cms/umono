@@ -6,10 +6,10 @@ import (
 )
 
 // SendStatus answers with code and its status text as a plain text body: the
-// answer of Umono's handlers to a missing file or a failure. A 304 has no
-// body.
+// answer of Umono's handlers to a missing file or a failure. A 204 and a 304
+// have no body.
 func SendStatus(w http.ResponseWriter, code int) {
-	if code == http.StatusNotModified {
+	if code == http.StatusNotModified || code == http.StatusNoContent {
 		w.WriteHeader(code)
 		return
 	}

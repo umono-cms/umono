@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 
-	"github.com/gofiber/fiber/v2"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/config"
@@ -190,90 +189,6 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 
 	authHandler := handler.NewAuthHandler(store)
 
-	// app is the Fiber app of the handlers of the admin interface that are
-	// not on net/http yet. Its routes are matched again after the routes of
-	// admin below, which run the middlewares.
-	app := fiber.New(fiber.Config{
-		BodyLimit: bodyLimit,
-		// Request values such as FormValue point into a buffer that the next
-		// request reuses. Services keep some of them in memory, for example
-		// the globals of the content compiler.
-		Immutable: true,
-	})
-
-	app.Get("/admin", adminHandler.Index)
-	app.Get("/admin/site-pages/new", sitePageHandler.RenderNewPageSiteEditor)
-	app.Get("/admin/components/new", componentHandler.RenderComponentEditor)
-	app.Get("/admin/site-pages/list", adminHandler.RenderSitePageList)
-	app.Get("/admin/site-pages/layout-info", sitePageHandler.LayoutInfo)
-	app.Get("/admin/site-pages/:id", adminHandler.RenderAdminSitePage)
-	app.Get("/admin/site-pages/:id/editor", adminHandler.RenderAdminSitePageEditor)
-	app.Post("/admin/site-pages", sitePageHandler.Create)
-	app.Put("/admin/site-pages/:id", sitePageHandler.Update)
-	app.Delete("/admin/site-pages/:id", sitePageHandler.Delete)
-	app.Get("/admin/components/list", adminHandler.RenderComponentList)
-	app.Get("/admin/components/:id", adminHandler.RenderAdminComponent)
-	app.Get("/admin/components/:id/editor", adminHandler.RenderAdminComponentEditor)
-	app.Post("/admin/components", componentHandler.Create)
-	app.Put("/admin/components/:id", componentHandler.Update)
-	app.Delete("/admin/components/:id", componentHandler.Delete)
-	app.Post("/admin/site-pages/preview", previewHandler.RenderSitePagePreview)
-	app.Post("/admin/components/preview", previewHandler.RenderComponentPreview)
-	app.Post("/admin/not-found-page/preview", previewHandler.NotFoundPagePreview)
-	app.Get("/admin/settings", settingsHandler.Index)
-	app.Get("/admin/settings/general", settingsHandler.RenderGeneral)
-	app.Get("/admin/settings/404-page", settingsHandler.Render404Page)
-	app.Get("/admin/settings/themes", settingsHandler.RenderThemes)
-	app.Get("/admin/settings/themes/pages", settingsHandler.RenderThemePages)
-	app.Get("/admin/settings/robots-txt", settingsHandler.RenderRobotsTxt)
-	app.Get("/admin/settings/storage", settingsHandler.RenderStorageIndex)
-	app.Get("/admin/settings/storage/new", settingsHandler.RenderStorageNew)
-	app.Get("/admin/settings/storage/:id", settingsHandler.RenderStorageShow)
-	app.Post("/admin/settings/storage", settingsHandler.CreateStorage)
-	app.Put("/admin/settings/storage/:id", settingsHandler.UpdateStorage)
-	app.Post("/admin/settings/storage/:id/test", settingsHandler.TestStorage)
-	app.Delete("/admin/settings/storage/:id", settingsHandler.DeleteStorage)
-	app.Post("/admin/settings/themes/activate", settingsHandler.ActivateTheme)
-	app.Post("/admin/settings/themes/deactivate", settingsHandler.DeactivateTheme)
-	app.Post("/admin/settings/themes/retry", settingsHandler.RetryTheme)
-	app.Post("/admin/settings/themes/pending/apply", settingsHandler.ApplyPending)
-	app.Post("/admin/settings/themes/pending/reject", settingsHandler.RejectPending)
-	app.Post("/admin/settings/themes/records/delete", settingsHandler.DeleteContractRecord)
-	app.Get("/admin/settings/about", settingsHandler.RenderAbout)
-	app.Post("/admin/settings/favicon", faviconSettingsHandler.Upload)
-	app.Delete("/admin/settings/favicon", faviconSettingsHandler.Remove)
-	app.Get("/admin/system", systemHandler.Index)
-	app.Get("/admin/system/jobs", systemHandler.RenderJobs)
-	app.Get("/admin/system/errors", systemHandler.RenderErrors)
-	app.Post("/admin/system/jobs/:id/retry", systemHandler.RetryJob)
-	app.Get("/admin/context", contextHandler.Index)
-	app.Get("/admin/context/new", contextHandler.RenderNew)
-	app.Get("/admin/context/:id", contextHandler.RenderEdit)
-	app.Post("/admin/context", contextHandler.Create)
-	app.Post("/admin/context/preview", contextHandler.Preview)
-	app.Put("/admin/context/:id", contextHandler.Update)
-	app.Delete("/admin/context/:id", contextHandler.Delete)
-	app.Get("/admin/media", mediaHandler.Index)
-	app.Get("/admin/media/new", mediaHandler.RenderNew)
-	app.Get("/admin/media/pending/:token/preview", mediaHandler.ServePending)
-	app.Get("/admin/media/list", mediaHandler.RenderList)
-	app.Get("/admin/media/library", mediaHandler.RenderLibraryList)
-	app.Get("/admin/media/:id", mediaHandler.RenderShow)
-	app.Post("/admin/media", mediaHandler.Upload)
-	app.Post("/admin/media/presign", mediaHandler.PresignUpload)
-	app.Post("/admin/media/complete", mediaHandler.CompleteUpload)
-	app.Post("/admin/media/confirm", mediaHandler.ConfirmUpload)
-	app.Post("/admin/media/cancel", mediaHandler.CancelUpload)
-	app.Put("/admin/media/:id/alias", mediaHandler.UpdateAlias)
-	app.Delete("/admin/media/:id", mediaHandler.Delete)
-	app.Post("/admin/options/language", optionHandler.SaveLanguage)
-	app.Post("/admin/options/not-found-page-option", sitePageHandler.SaveNotFoundPage)
-	app.Post("/admin/options/local-storage-image-upload-limit", optionHandler.SaveLocalStorageImageUploadLimit)
-	app.Post("/admin/options/robots-txt", optionHandler.SaveRobotsTxt)
-	app.Post("/admin/options/site-url", optionHandler.SaveSiteURL)
-
-	onFiber := fiberHandler(app)
-
 	logged := middleware.Logged(store)
 	// page is a route of a signed-in admin, htmxOnly one that only htmx
 	// requests reach.
@@ -287,76 +202,76 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		{"GET /admin/login", middleware.Guest(store)(handler.Func(authHandler.RenderLogin))},
 		{"POST /admin/logout", htmxOnly(handler.Func(authHandler.Logout))},
 
-		{"GET /admin", page(onFiber)},
-		{"GET /admin/site-pages/new", page(onFiber)},
-		{"GET /admin/components/new", page(onFiber)},
-		{"GET /admin/site-pages/list", htmxOnly(onFiber)},
-		{"GET /admin/site-pages/layout-info", htmxOnly(onFiber)},
-		{"GET /admin/site-pages/{id}", page(onFiber)},
-		{"GET /admin/site-pages/{id}/editor", htmxOnly(onFiber)},
-		{"POST /admin/site-pages", htmxOnly(onFiber)},
-		{"PUT /admin/site-pages/{id}", htmxOnly(onFiber)},
-		{"DELETE /admin/site-pages/{id}", htmxOnly(onFiber)},
-		{"GET /admin/components/list", htmxOnly(onFiber)},
-		{"GET /admin/components/{id}", page(onFiber)},
-		{"GET /admin/components/{id}/editor", htmxOnly(onFiber)},
-		{"POST /admin/components", htmxOnly(onFiber)},
-		{"PUT /admin/components/{id}", htmxOnly(onFiber)},
-		{"DELETE /admin/components/{id}", htmxOnly(onFiber)},
-		{"POST /admin/site-pages/preview", htmxOnly(onFiber)},
-		{"POST /admin/components/preview", htmxOnly(onFiber)},
-		{"POST /admin/not-found-page/preview", htmxOnly(onFiber)},
-		{"GET /admin/settings", page(onFiber)},
-		{"GET /admin/settings/general", page(onFiber)},
-		{"GET /admin/settings/404-page", page(onFiber)},
-		{"GET /admin/settings/themes", page(onFiber)},
-		{"GET /admin/settings/themes/pages", page(onFiber)},
-		{"GET /admin/settings/robots-txt", page(onFiber)},
-		{"GET /admin/settings/storage", page(onFiber)},
-		{"GET /admin/settings/storage/new", page(onFiber)},
-		{"GET /admin/settings/storage/{id}", page(onFiber)},
-		{"POST /admin/settings/storage", htmxOnly(onFiber)},
-		{"PUT /admin/settings/storage/{id}", htmxOnly(onFiber)},
-		{"POST /admin/settings/storage/{id}/test", htmxOnly(onFiber)},
-		{"DELETE /admin/settings/storage/{id}", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/activate", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/deactivate", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/retry", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/pending/apply", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/pending/reject", htmxOnly(onFiber)},
-		{"POST /admin/settings/themes/records/delete", htmxOnly(onFiber)},
-		{"GET /admin/settings/about", page(onFiber)},
-		{"POST /admin/settings/favicon", htmxOnly(onFiber)},
-		{"DELETE /admin/settings/favicon", htmxOnly(onFiber)},
-		{"GET /admin/system", page(onFiber)},
-		{"GET /admin/system/jobs", page(onFiber)},
-		{"GET /admin/system/errors", page(onFiber)},
-		{"POST /admin/system/jobs/{id}/retry", htmxOnly(onFiber)},
-		{"GET /admin/context", page(onFiber)},
-		{"GET /admin/context/new", page(onFiber)},
-		{"GET /admin/context/{id}", page(onFiber)},
-		{"POST /admin/context", htmxOnly(onFiber)},
-		{"POST /admin/context/preview", htmxOnly(onFiber)},
-		{"PUT /admin/context/{id}", htmxOnly(onFiber)},
-		{"DELETE /admin/context/{id}", htmxOnly(onFiber)},
-		{"GET /admin/media", page(onFiber)},
-		{"GET /admin/media/new", page(onFiber)},
-		{"GET /admin/media/pending/{token}/preview", page(onFiber)},
-		{"GET /admin/media/list", htmxOnly(onFiber)},
-		{"GET /admin/media/library", htmxOnly(onFiber)},
-		{"GET /admin/media/{id}", page(onFiber)},
-		{"POST /admin/media", htmxOnly(onFiber)},
-		{"POST /admin/media/presign", htmxOnly(onFiber)},
-		{"POST /admin/media/complete", htmxOnly(onFiber)},
-		{"POST /admin/media/confirm", htmxOnly(onFiber)},
-		{"POST /admin/media/cancel", htmxOnly(onFiber)},
-		{"PUT /admin/media/{id}/alias", htmxOnly(onFiber)},
-		{"DELETE /admin/media/{id}", htmxOnly(onFiber)},
-		{"POST /admin/options/language", htmxOnly(onFiber)},
-		{"POST /admin/options/not-found-page-option", htmxOnly(onFiber)},
-		{"POST /admin/options/local-storage-image-upload-limit", htmxOnly(onFiber)},
-		{"POST /admin/options/robots-txt", htmxOnly(onFiber)},
-		{"POST /admin/options/site-url", htmxOnly(onFiber)},
+		{"GET /admin", page(handler.Func(adminHandler.Index))},
+		{"GET /admin/site-pages/new", page(handler.Func(sitePageHandler.RenderNewPageSiteEditor))},
+		{"GET /admin/components/new", page(handler.Func(componentHandler.RenderComponentEditor))},
+		{"GET /admin/site-pages/list", htmxOnly(handler.Func(adminHandler.RenderSitePageList))},
+		{"GET /admin/site-pages/layout-info", htmxOnly(handler.Func(sitePageHandler.LayoutInfo))},
+		{"GET /admin/site-pages/{id}", page(handler.Func(adminHandler.RenderAdminSitePage))},
+		{"GET /admin/site-pages/{id}/editor", htmxOnly(handler.Func(adminHandler.RenderAdminSitePageEditor))},
+		{"POST /admin/site-pages", htmxOnly(handler.Func(sitePageHandler.Create))},
+		{"PUT /admin/site-pages/{id}", htmxOnly(handler.Func(sitePageHandler.Update))},
+		{"DELETE /admin/site-pages/{id}", htmxOnly(handler.Func(sitePageHandler.Delete))},
+		{"GET /admin/components/list", htmxOnly(handler.Func(adminHandler.RenderComponentList))},
+		{"GET /admin/components/{id}", page(handler.Func(adminHandler.RenderAdminComponent))},
+		{"GET /admin/components/{id}/editor", htmxOnly(handler.Func(adminHandler.RenderAdminComponentEditor))},
+		{"POST /admin/components", htmxOnly(handler.Func(componentHandler.Create))},
+		{"PUT /admin/components/{id}", htmxOnly(handler.Func(componentHandler.Update))},
+		{"DELETE /admin/components/{id}", htmxOnly(handler.Func(componentHandler.Delete))},
+		{"POST /admin/site-pages/preview", htmxOnly(handler.Func(previewHandler.RenderSitePagePreview))},
+		{"POST /admin/components/preview", htmxOnly(handler.Func(previewHandler.RenderComponentPreview))},
+		{"POST /admin/not-found-page/preview", htmxOnly(handler.Func(previewHandler.NotFoundPagePreview))},
+		{"GET /admin/settings", page(handler.Func(settingsHandler.Index))},
+		{"GET /admin/settings/general", page(handler.Func(settingsHandler.RenderGeneral))},
+		{"GET /admin/settings/404-page", page(handler.Func(settingsHandler.Render404Page))},
+		{"GET /admin/settings/themes", page(handler.Func(settingsHandler.RenderThemes))},
+		{"GET /admin/settings/themes/pages", page(handler.Func(settingsHandler.RenderThemePages))},
+		{"GET /admin/settings/robots-txt", page(handler.Func(settingsHandler.RenderRobotsTxt))},
+		{"GET /admin/settings/storage", page(handler.Func(settingsHandler.RenderStorageIndex))},
+		{"GET /admin/settings/storage/new", page(handler.Func(settingsHandler.RenderStorageNew))},
+		{"GET /admin/settings/storage/{id}", page(handler.Func(settingsHandler.RenderStorageShow))},
+		{"POST /admin/settings/storage", htmxOnly(handler.Func(settingsHandler.CreateStorage))},
+		{"PUT /admin/settings/storage/{id}", htmxOnly(handler.Func(settingsHandler.UpdateStorage))},
+		{"POST /admin/settings/storage/{id}/test", htmxOnly(handler.Func(settingsHandler.TestStorage))},
+		{"DELETE /admin/settings/storage/{id}", htmxOnly(handler.Func(settingsHandler.DeleteStorage))},
+		{"POST /admin/settings/themes/activate", htmxOnly(handler.Func(settingsHandler.ActivateTheme))},
+		{"POST /admin/settings/themes/deactivate", htmxOnly(handler.Func(settingsHandler.DeactivateTheme))},
+		{"POST /admin/settings/themes/retry", htmxOnly(handler.Func(settingsHandler.RetryTheme))},
+		{"POST /admin/settings/themes/pending/apply", htmxOnly(handler.Func(settingsHandler.ApplyPending))},
+		{"POST /admin/settings/themes/pending/reject", htmxOnly(handler.Func(settingsHandler.RejectPending))},
+		{"POST /admin/settings/themes/records/delete", htmxOnly(handler.Func(settingsHandler.DeleteContractRecord))},
+		{"GET /admin/settings/about", page(handler.Func(settingsHandler.RenderAbout))},
+		{"POST /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Upload))},
+		{"DELETE /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Remove))},
+		{"GET /admin/system", page(handler.Func(systemHandler.Index))},
+		{"GET /admin/system/jobs", page(handler.Func(systemHandler.RenderJobs))},
+		{"GET /admin/system/errors", page(handler.Func(systemHandler.RenderErrors))},
+		{"POST /admin/system/jobs/{id}/retry", htmxOnly(handler.Func(systemHandler.RetryJob))},
+		{"GET /admin/context", page(handler.Func(contextHandler.Index))},
+		{"GET /admin/context/new", page(handler.Func(contextHandler.RenderNew))},
+		{"GET /admin/context/{id}", page(handler.Func(contextHandler.RenderEdit))},
+		{"POST /admin/context", htmxOnly(handler.Func(contextHandler.Create))},
+		{"POST /admin/context/preview", htmxOnly(handler.Func(contextHandler.Preview))},
+		{"PUT /admin/context/{id}", htmxOnly(handler.Func(contextHandler.Update))},
+		{"DELETE /admin/context/{id}", htmxOnly(handler.Func(contextHandler.Delete))},
+		{"GET /admin/media", page(handler.Func(mediaHandler.Index))},
+		{"GET /admin/media/new", page(handler.Func(mediaHandler.RenderNew))},
+		{"GET /admin/media/pending/{token}/preview", page(handler.Func(mediaHandler.ServePending))},
+		{"GET /admin/media/list", htmxOnly(handler.Func(mediaHandler.RenderList))},
+		{"GET /admin/media/library", htmxOnly(handler.Func(mediaHandler.RenderLibraryList))},
+		{"GET /admin/media/{id}", page(handler.Func(mediaHandler.RenderShow))},
+		{"POST /admin/media", htmxOnly(handler.Func(mediaHandler.Upload))},
+		{"POST /admin/media/presign", htmxOnly(handler.Func(mediaHandler.PresignUpload))},
+		{"POST /admin/media/complete", htmxOnly(handler.Func(mediaHandler.CompleteUpload))},
+		{"POST /admin/media/confirm", htmxOnly(handler.Func(mediaHandler.ConfirmUpload))},
+		{"POST /admin/media/cancel", htmxOnly(handler.Func(mediaHandler.CancelUpload))},
+		{"PUT /admin/media/{id}/alias", htmxOnly(handler.Func(mediaHandler.UpdateAlias))},
+		{"DELETE /admin/media/{id}", htmxOnly(handler.Func(mediaHandler.Delete))},
+		{"POST /admin/options/language", htmxOnly(handler.Func(optionHandler.SaveLanguage))},
+		{"POST /admin/options/not-found-page-option", htmxOnly(handler.Func(sitePageHandler.SaveNotFoundPage))},
+		{"POST /admin/options/local-storage-image-upload-limit", htmxOnly(handler.Func(optionHandler.SaveLocalStorageImageUploadLimit))},
+		{"POST /admin/options/robots-txt", htmxOnly(handler.Func(optionHandler.SaveRobotsTxt))},
+		{"POST /admin/options/site-url", htmxOnly(handler.Func(optionHandler.SaveSiteURL))},
 	}
 
 	admin := http.NewServeMux()

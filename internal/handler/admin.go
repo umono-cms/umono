@@ -3,9 +3,9 @@ package handler
 import (
 	"context"
 	"html/template"
+	"net/http"
 	"strconv"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/view"
@@ -26,9 +26,9 @@ func NewAdminHandler(sps *service.SitePageService, cs *service.ComponentService,
 	}
 }
 
-func (h *adminHandler) Index(c *fiber.Ctx) error {
+func (h *adminHandler) Index(w http.ResponseWriter, r *http.Request) error {
 	sitePages, _ := h.sitePageService.GetPage(0)
-	translator := c.Locals("I18n")
+	translator := translatorOf(r)
 
 	var target string
 	var sitePage models.SitePage
@@ -40,72 +40,79 @@ func (h *adminHandler) Index(c *fiber.Ctx) error {
 		target = "/admin/site-pages/new"
 	}
 
-	if c.Get("HX-Request") != "true" {
-		return c.Redirect(target)
+	if r.Header.Get("HX-Request") != "true" {
+		Redirect(w, target, http.StatusFound)
+		return nil
 	}
 
-	c.Set("HX-Push-Url", target)
+	w.Header().Set("HX-Push-Url", target)
 
-	return Render(c, "pages/admin", fiber.Map{
-		"SitePageEditor": h.buildSitePageEditor(c.UserContext(), sitePage, translator),
+	return render(w, r, "pages/admin", map[string]any{
+		"SitePageEditor": h.buildSitePageEditor(r.Context(), sitePage, translator),
 		"SitePageUl":     sitePageList(h.sitePageService, 0, sitePage.ID),
 		"ComponentUl":    componentList(h.componentService, 0, 0),
 	})
 }
 
-func (h *adminHandler) RenderAdminSitePage(c *fiber.Ctx) error {
-	idStr := c.Params("id")
+func (h *adminHandler) RenderAdminSitePage(w http.ResponseWriter, r *http.Request) error {
+	idStr := r.PathValue("id")
 	id, err := strconv.ParseUint(idStr, 10, 64)
 	if err != nil {
-		return c.SendStatus(400)
+		SendStatus(w, 400)
+		return nil
 	}
 
 	sitePage, err := h.sitePageService.GetByID(uint(id))
 	if err != nil {
-		return c.SendStatus(404)
+		SendStatus(w, 404)
+		return nil
 	}
 
-	return Render(c, "pages/admin", fiber.Map{
-		"SitePageEditor": h.buildSitePageEditor(c.UserContext(), sitePage, c.Locals("I18n")),
+	return render(w, r, "pages/admin", map[string]any{
+		"SitePageEditor": h.buildSitePageEditor(r.Context(), sitePage, translatorOf(r)),
 		"SitePageUl":     sitePageList(h.sitePageService, 0, sitePage.ID),
 		"ComponentUl":    componentList(h.componentService, 0, 0),
 	}, "layouts/admin")
 }
 
-func (h *adminHandler) RenderAdminSitePageEditor(c *fiber.Ctx) error {
-	idStr := c.Params("id")
+func (h *adminHandler) RenderAdminSitePageEditor(w http.ResponseWriter, r *http.Request) error {
+	idStr := r.PathValue("id")
 	id, err := strconv.ParseUint(idStr, 10, 64)
 	if err != nil {
-		return c.SendStatus(400)
+		SendStatus(w, 400)
+		return nil
 	}
 
 	sitePage, err := h.sitePageService.GetByID(uint(id))
 	if id != 0 && err != nil {
-		return c.SendStatus(404)
+		SendStatus(w, 404)
+		return nil
 	}
 
-	return Render(c, "partials/htmx/site-page-editor", fiber.Map{
-		"SitePageEditor": h.buildSitePageEditor(c.UserContext(), sitePage, c.Locals("I18n")),
+	return render(w, r, "partials/htmx/site-page-editor", map[string]any{
+		"SitePageEditor": h.buildSitePageEditor(r.Context(), sitePage, translatorOf(r)),
 		"SitePageUl":     sitePageList(h.sitePageService, 0, sitePage.ID),
 		"ComponentUl":    componentList(h.componentService, 0, 0),
 	})
 }
 
-func (h *adminHandler) RenderAdminComponent(c *fiber.Ctx) error {
-	idStr := c.Params("id")
+func (h *adminHandler) RenderAdminComponent(w http.ResponseWriter, r *http.Request) error {
+	idStr := r.PathValue("id")
 	id, err := strconv.ParseUint(idStr, 10, 64)
 	if err != nil {
-		return c.SendStatus(400)
+		SendStatus(w, 400)
+		return nil
 	}
 
 	comp, err := h.componentService.GetByID(uint(id))
 	if err != nil {
-		return c.SendStatus(404)
+		SendStatus(w, 404)
+		return nil
 	}
 
-	return Render(c, "pages/admin", fiber.Map{
+	return render(w, r, "pages/admin", map[string]any{
 		"ComponentMode":   true,
-		"ComponentEditor": h.buildComponentEditor(c.UserContext(), comp, c.Locals("I18n")),
+		"ComponentEditor": h.buildComponentEditor(r.Context(), comp, translatorOf(r)),
 		"ComponentUl":     componentList(h.componentService, 0, comp.ID),
 		"SitePageUl":      sitePageList(h.sitePageService, 0, 0),
 	}, "layouts/admin")
@@ -113,46 +120,48 @@ func (h *adminHandler) RenderAdminComponent(c *fiber.Ctx) error {
 
 // RenderSitePageList renders the page of the site page sidebar at the offset
 // query parameter, followed by the button for the next page.
-func (h *adminHandler) RenderSitePageList(c *fiber.Ctx) error {
-	offset := c.QueryInt("offset")
-	active := c.QueryInt("active")
+func (h *adminHandler) RenderSitePageList(w http.ResponseWriter, r *http.Request) error {
+	offset := queryInt(r, "offset")
+	active := queryInt(r, "active")
 	if active < 0 {
 		active = 0
 	}
 
-	return Render(c, "partials/htmx/site-page-list", fiber.Map{
+	return render(w, r, "partials/htmx/site-page-list", map[string]any{
 		"SitePageUl": sitePageList(h.sitePageService, offset, uint(active)),
 	})
 }
 
 // RenderComponentList renders the page of the component sidebar at the offset
 // query parameter, followed by the button for the next page.
-func (h *adminHandler) RenderComponentList(c *fiber.Ctx) error {
-	offset := c.QueryInt("offset")
-	active := c.QueryInt("active")
+func (h *adminHandler) RenderComponentList(w http.ResponseWriter, r *http.Request) error {
+	offset := queryInt(r, "offset")
+	active := queryInt(r, "active")
 	if active < 0 {
 		active = 0
 	}
 
-	return Render(c, "partials/htmx/component-list", fiber.Map{
+	return render(w, r, "partials/htmx/component-list", map[string]any{
 		"ComponentUl": componentList(h.componentService, offset, uint(active)),
 	})
 }
 
-func (h *adminHandler) RenderAdminComponentEditor(c *fiber.Ctx) error {
-	idStr := c.Params("id")
+func (h *adminHandler) RenderAdminComponentEditor(w http.ResponseWriter, r *http.Request) error {
+	idStr := r.PathValue("id")
 	id, err := strconv.ParseUint(idStr, 10, 64)
 	if err != nil {
-		return c.SendStatus(400)
+		SendStatus(w, 400)
+		return nil
 	}
 
 	comp, err := h.componentService.GetByID(uint(id))
 	if id != 0 && err != nil {
-		return c.SendStatus(404)
+		SendStatus(w, 404)
+		return nil
 	}
 
-	return Render(c, "partials/htmx/component-editor", fiber.Map{
-		"ComponentEditor": h.buildComponentEditor(c.UserContext(), comp, c.Locals("I18n")),
+	return render(w, r, "partials/htmx/component-editor", map[string]any{
+		"ComponentEditor": h.buildComponentEditor(r.Context(), comp, translatorOf(r)),
 		"ComponentUl":     componentList(h.componentService, 0, comp.ID),
 		"SitePageUl":      sitePageList(h.sitePageService, 0, 0),
 	})
