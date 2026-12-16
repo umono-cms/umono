@@ -1,17 +1,19 @@
 package config
 
 import (
-	"bytes"
 	"database/sql"
+	"os"
 	"testing"
 	"time"
 
 	"github.com/umono-cms/umono/internal/sqlite"
 )
 
-// With SESSION_DRIVER=db, the store reads the sessions of the developer's
-// existing ./session_storage.db, which mattn/go-sqlite3 wrote.
-func TestNewSessionStoreKeepsTheExistingSessionDatabase(t *testing.T) {
+// With SESSION_DRIVER=db, the store opens the developer's existing
+// ./session_storage.db, whose sessions Fiber wrote. Those sessions end once
+// and give no error. The new sessions are kept in the file and outlive a
+// restart.
+func TestNewSessionStoreOpensTheExistingSessionDatabase(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("SESSION_DRIVER", "db")
@@ -43,17 +45,27 @@ func TestNewSessionStoreKeepsTheExistingSessionDatabase(t *testing.T) {
 		t.Fatalf("close: %v", err)
 	}
 
-	store := NewSessionStore()
-	if store.Storage == nil {
-		t.Fatal("storage = nil, want the session database")
-	}
-	t.Cleanup(func() { store.Storage.Close() })
-
-	got, err := store.Storage.Get("session-id")
+	store, err := NewSessionStore()
 	if err != nil {
-		t.Fatalf("get the session: %v", err)
+		t.Fatalf("NewSessionStore: %v", err)
 	}
-	if !bytes.Equal(got, val) {
-		t.Errorf("session = %q, want %q", got, val)
+	if _, ok, err := store.Username("session-id"); err != nil || ok {
+		t.Errorf("session Fiber wrote: ok = %v, err = %v, want none and no error", ok, err)
+	}
+	cookie := login(t, store)
+	if err := store.Close(); err != nil {
+		t.Fatalf("close the store: %v", err)
+	}
+
+	if _, err := os.Stat("session_storage.db"); err != nil {
+		t.Fatalf("session database: %v", err)
+	}
+	restarted, err := NewSessionStore()
+	if err != nil {
+		t.Fatalf("NewSessionStore again: %v", err)
+	}
+	t.Cleanup(func() { restarted.Close() })
+	if got, ok, err := restarted.Username(cookie.Value); err != nil || !ok || got != "admin" {
+		t.Errorf("session after a restart: %q, ok = %v, err = %v, want admin", got, ok, err)
 	}
 }

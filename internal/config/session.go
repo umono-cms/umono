@@ -2,29 +2,18 @@ package config
 
 import (
 	"os"
-	"time"
 
-	"github.com/gofiber/fiber/v2/middleware/session"
-	"github.com/umono-cms/umono/internal/session/sqlite3"
+	"github.com/umono-cms/umono/internal/session"
 )
 
-func NewSessionStore() *session.Store {
-	driver := os.Getenv("SESSION_DRIVER")
-
-	cfg := session.Config{
-		Expiration:     72 * time.Hour,
-		CookieHTTPOnly: true,
-		CookiePath:     "/admin",
-		CookieSameSite: "strict",
-		CookieSecure:   os.Getenv("APP_ENV") == "prod",
+// NewSessionStore returns the store of the admin sessions. With
+// SESSION_DRIVER=db they are kept in ./session_storage.db, apart from
+// umono.db, and outlive a restart; otherwise they are kept in memory. The
+// session cookie is Secure when APP_ENV is prod.
+func NewSessionStore() (*session.Store, error) {
+	secure := os.Getenv("APP_ENV") == "prod"
+	if os.Getenv("SESSION_DRIVER") == "db" {
+		return session.OpenDBStore("./session_storage.db", secure)
 	}
-
-	if driver == "db" {
-		cfg.Storage = sqlite3.New(sqlite3.Config{
-			Database: "./session_storage.db",
-			Table:    "sessions",
-		})
-	}
-
-	return session.New(cfg)
+	return session.NewMemoryStore(secure), nil
 }

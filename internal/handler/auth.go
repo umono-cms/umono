@@ -2,8 +2,8 @@ package handler
 
 import (
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/session"
 	"github.com/umono-cms/umono/internal/credentials"
+	"github.com/umono-cms/umono/internal/session"
 )
 
 type authHandler struct {
@@ -36,33 +36,22 @@ func (h *authHandler) Login(c *fiber.Ctx) error {
 		return Render(c, "partials/invalid-credentials", fiber.Map{})
 	}
 
-	session, err := h.store.Get(c)
+	cookie, err := h.store.Login(c.Cookies(session.CookieName), username)
 	if err != nil {
 		return err
 	}
-
-	if err := session.Regenerate(); err != nil {
-		return err
-	}
-
-	session.Set("username", username)
-	if err := session.Save(); err != nil {
-		return err
-	}
+	c.Set(fiber.HeaderSetCookie, cookie.String())
 
 	c.Set("HX-Redirect", "/admin")
 	return nil
 }
 
 func (h *authHandler) Logout(c *fiber.Ctx) error {
-	session, err := h.store.Get(c)
+	cookie, err := h.store.Logout(c.Cookies(session.CookieName))
 	if err != nil {
-		return c.Redirect("/admin/login")
-	}
-
-	if err := session.Destroy(); err != nil {
 		return err
 	}
+	c.Set(fiber.HeaderSetCookie, cookie.String())
 
 	// SmartRedirect answers htmx with 401, which is for a request whose
 	// session has expired. A logout succeeded.

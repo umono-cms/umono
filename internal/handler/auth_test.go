@@ -2,27 +2,25 @@ package handler
 
 import (
 	"encoding/base64"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/session"
+	"github.com/umono-cms/umono/internal/session"
 	"golang.org/x/crypto/bcrypt"
 )
 
 func TestLoginRegeneratesSessionID(t *testing.T) {
 	setAuthEnv(t, "admin", "secret")
 
-	store := testSessionStore()
+	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
 	app := fiber.New()
-	app.Get("/seed", seedSession(store))
 	app.Post("/login", auth.Login)
 
-	oldCookie := requestSessionCookie(t, app, "/seed")
+	oldCookie := seedSession(t, store)
 	oldID := oldCookie.Value
 
 	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("username=admin&password=secret"))
@@ -43,20 +41,11 @@ func TestLoginRegeneratesSessionID(t *testing.T) {
 		t.Fatal("expected login to regenerate session id")
 	}
 
-	rawOld, err := store.Storage.Get(oldID)
-	if err != nil {
-		t.Fatal(err)
+	if _, ok, err := store.Username(oldID); err != nil || ok {
+		t.Fatalf("expected old session id to be ended, ok = %v, err = %v", ok, err)
 	}
-	if rawOld != nil {
-		t.Fatal("expected old session id to be deleted from storage")
-	}
-
-	rawNew, err := store.Storage.Get(newID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rawNew == nil {
-		t.Fatal("expected regenerated session id to be saved")
+	if got, ok, err := store.Username(newID); err != nil || !ok || got != "admin" {
+		t.Fatalf("expected regenerated session id to be saved, got %q, ok = %v, err = %v", got, ok, err)
 	}
 }
 
@@ -77,7 +66,7 @@ func TestLoginRejectsUnusableCredentialHashes(t *testing.T) {
 			t.Setenv("HASHED_USERNAME", tc.hashedUsername)
 			t.Setenv("HASHED_PASSWORD", tc.hashedPassword)
 
-			store := testSessionStore()
+			store := session.NewMemoryStore(false)
 			auth := NewAuthHandler(store)
 			app := fiber.New()
 			app.Post("/login", auth.Login)
@@ -115,13 +104,12 @@ func validHash(t *testing.T, value string) string {
 }
 
 func TestLogoutDestroysSession(t *testing.T) {
-	store := testSessionStore()
+	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
 	app := fiber.New()
-	app.Get("/seed", seedSession(store))
 	app.Post("/logout", auth.Logout)
 
-	cookie := requestSessionCookie(t, app, "/seed")
+	cookie := seedSession(t, store)
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 	req.AddCookie(cookie)
@@ -134,23 +122,21 @@ func TestLogoutDestroysSession(t *testing.T) {
 		t.Fatalf("expected status 303, got %d", resp.StatusCode)
 	}
 
-	raw, err := store.Storage.Get(cookie.Value)
-	if err != nil {
-		t.Fatal(err)
+	if _, ok, err := store.Username(cookie.Value); err != nil || ok {
+		t.Fatalf("expected logout to end the session, ok = %v, err = %v", ok, err)
 	}
-	if raw != nil {
-		t.Fatal("expected logout to delete session from storage")
+	if removal := findCookie(t, resp.Cookies(), "session_id"); removal.Value != "" || removal.MaxAge >= 0 {
+		t.Fatalf("expected logout to clear the cookie, got %q", removal.String())
 	}
 }
 
 func TestLogoutRedirectsHTMXWithOK(t *testing.T) {
-	store := testSessionStore()
+	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
 	app := fiber.New()
-	app.Get("/seed", seedSession(store))
 	app.Post("/logout", auth.Logout)
 
-	cookie := requestSessionCookie(t, app, "/seed")
+	cookie := seedSession(t, store)
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 	req.Header.Set("HX-Request", "true")
@@ -167,12 +153,8 @@ func TestLogoutRedirectsHTMXWithOK(t *testing.T) {
 		t.Fatalf("expected HX-Redirect /admin/login, got %q", got)
 	}
 
-	raw, err := store.Storage.Get(cookie.Value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if raw != nil {
-		t.Fatal("expected logout to delete session from storage")
+	if _, ok, err := store.Username(cookie.Value); err != nil || ok {
+		t.Fatalf("expected logout to end the session, ok = %v, err = %v", ok, err)
 	}
 }
 
@@ -192,42 +174,15 @@ func setAuthEnv(t *testing.T, username, password string) {
 	t.Setenv("HASHED_PASSWORD", base64.StdEncoding.EncodeToString(hashedPassword))
 }
 
-func testSessionStore() *session.Store {
-	var id int
-	return session.New(session.Config{
-		KeyGenerator: func() string {
-			id++
-			return fmt.Sprintf("session-%d", id)
-		},
-	})
-}
-
-func seedSession(store *session.Store) fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		sess, err := store.Get(c)
-		if err != nil {
-			return err
-		}
-		sess.Set("username", "admin")
-		if err := sess.Save(); err != nil {
-			return err
-		}
-		return nil
-	}
-}
-
-func requestSessionCookie(t *testing.T, app *fiber.App, path string) *http.Cookie {
+// seedSession starts a session of admin in store and returns its cookie.
+func seedSession(t *testing.T, store *session.Store) *http.Cookie {
 	t.Helper()
 
-	resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+	cookie, err := store.Login("", "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", resp.StatusCode)
-	}
-
-	return findCookie(t, resp.Cookies(), "session_id")
+	return cookie
 }
 
 func findCookie(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie {

@@ -185,7 +185,10 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
 	engine.AddFunc("t", view.Translate)
 
-	store := config.NewSessionStore()
+	store, err := config.NewSessionStore()
+	if err != nil {
+		return nil, fmt.Errorf("session store err: %w", err)
+	}
 
 	authHandler := handler.NewAuthHandler(store)
 
