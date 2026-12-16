@@ -106,19 +106,6 @@ func render(w http.ResponseWriter, r *http.Request, name string, data map[string
 	return nil
 }
 
-// FiberLocals returns the values the middlewares give r as the locals of
-// Fiber, for the handlers that are still on Fiber.
-func FiberLocals(r *http.Request) map[string]any {
-	translator := i18n.FromContext(r.Context())
-	return map[string]any{
-		"I18n":           translator,
-		"Lang":           translator.Lang(),
-		"Dir":            translator.Dir(),
-		"IsHTMX":         isHTMX(r),
-		faviconHrefLocal: r.Context().Value(faviconHrefKey{}),
-	}
-}
-
 // statusError is an error a handler returns to be answered with its status
 // code and status text, such as errBadRequest for a malformed ID.
 type statusError int

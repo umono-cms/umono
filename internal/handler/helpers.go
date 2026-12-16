@@ -1,40 +1,16 @@
 package handler
 
 import (
-	"bytes"
 	"errors"
 	"html/template"
 	"net/http"
-	"strings"
 	"sync"
 
 	umono "github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/view"
-
-	"github.com/gofiber/fiber/v2"
 )
-
-// fiberViewData adds the values every view gets to data.
-func fiberViewData(c *fiber.Ctx, data fiber.Map) fiber.Map {
-	if data == nil {
-		data = fiber.Map{}
-	}
-	data["I18n"] = c.Locals("I18n")
-	data["Lang"] = c.Locals("Lang")
-	data["Dir"] = c.Locals("Dir")
-	data["IsHTMX"] = c.Locals("IsHTMX")
-	data["Version"] = umono.Version
-	data["FaviconHref"] = c.Locals(faviconHrefLocal)
-	data["IsAlreadyOnSettings"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/settings")
-	data["IsAlreadyOnSystem"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/system")
-	data["IsAlreadyOnSitePages"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/site-pages")
-	data["IsAlreadyOnComponents"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/components")
-	data["IsAlreadyOnMedia"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/media")
-	data["IsAlreadyOnContext"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/context")
-	return data
-}
 
 // views are the templates of the admin interface, parsed once.
 var views = sync.OnceValues(func() (*view.Templates, error) {
@@ -46,31 +22,6 @@ var views = sync.OnceValues(func() (*view.Templates, error) {
 func LoadViews() error {
 	_, err := views()
 	return err
-}
-
-// Render renders the view name with the values every view gets and data,
-// wrapped in layouts, and answers with it as HTML.
-func Render(c *fiber.Ctx, name string, data fiber.Map, layouts ...string) error {
-	body, err := renderBytes(c, name, data, layouts...)
-	if err != nil {
-		return err
-	}
-	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
-	return c.Send(body)
-}
-
-// renderBytes renders the view name with the values every view gets and
-// data, wrapped in layouts, and returns the output.
-func renderBytes(c *fiber.Ctx, name string, data fiber.Map, layouts ...string) ([]byte, error) {
-	templates, err := views()
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	if err := templates.Render(&buf, name, fiberViewData(c, data), layouts...); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 func localizedNotFoundDefaults(r *http.Request) (string, string) {

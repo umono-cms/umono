@@ -10,10 +10,6 @@ import (
 	"github.com/umono-cms/umono/internal/service"
 )
 
-// faviconHrefLocal is the key of the local that holds the address the
-// templates link the favicon with.
-const faviconHrefLocal = "FaviconHref"
-
 // FaviconSource gives the favicon that is served and whether there is one.
 type FaviconSource interface {
 	Current() (service.Favicon, bool)
@@ -175,7 +171,7 @@ func (h *FaviconSettingsHandler) Remove(w http.ResponseWriter, r *http.Request) 
 }
 
 // renderField answers with the favicon field of the settings. The address of
-// the favicon is put into the locals again: the middleware that sets it ran
+// the favicon is put into the request again: the middleware that sets it ran
 // before the change, so the field and the page show the favicon as it is now.
 func (h *FaviconSettingsHandler) renderField(w http.ResponseWriter, r *http.Request, success bool, titleKey, messageKey string) error {
 	r = withFaviconHref(r, faviconHref(h.store))
