@@ -385,7 +385,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 
 	language := middleware.Language(optionService, bundle)
 	site := poweredBy(language(redirectTrailingSlash(visitor)))
-	adminSite := poweredBy(language(faviconHandler.Href(admin)))
+	adminSite := poweredBy(language(redirectTrailingSlash(faviconHandler.Href(admin))))
 	root := dispatchAdmin(adminSite, site)
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)

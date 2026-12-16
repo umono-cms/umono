@@ -9,9 +9,10 @@ import (
 )
 
 // TestTrailingSlashRedirects checks that a GET or a HEAD of a path that ends
-// with "/" is redirected permanently to the path without it, with its query,
-// that / and a POST are not redirected, and that the redirect does not loop:
-// /_theme/<release> is 404 and not redirected back.
+// with "/", of the site or of the admin interface, is redirected permanently
+// to the path without it, with its query, that / and a POST are not
+// redirected, and that the redirect does not loop: /_theme/<release> is 404
+// and not redirected back.
 func TestTrailingSlashRedirects(t *testing.T) {
 	app, _ := newTestApp(t)
 	release := theme.NewFallback().Release
@@ -28,6 +29,11 @@ func TestTrailingSlashRedirects(t *testing.T) {
 		{http.MethodGet, "/_theme/" + release + "/", "/_theme/" + release},
 		{http.MethodGet, "/", ""},
 		{http.MethodPost, "/yazi/", ""},
+		{http.MethodGet, "/admin/", "/admin"},
+		{http.MethodGet, "/admin/settings/general/?a=1", "/admin/settings/general?a=1"},
+		{http.MethodGet, "/admin/settings/general//", "/admin/settings/general"},
+		{http.MethodHead, "/admin/media/", "/admin/media"},
+		{http.MethodPost, "/admin/site-pages/", ""},
 	}
 	for _, c := range cases {
 		res := serve(t, app, httptest.NewRequest(c.method, c.path, nil))
