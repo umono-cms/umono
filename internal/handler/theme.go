@@ -1,7 +1,8 @@
 package handler
 
 import (
-	"github.com/gofiber/fiber/v2"
+	"net/http"
+
 	"github.com/umono-cms/umono/internal/theme"
 )
 
@@ -25,46 +26,53 @@ func NewThemeHandler(fallback theme.Fallback, assets themeAssets) *themeHandler 
 
 // Serve serves the fallback theme's theme.css and the files under assets/ of
 // the active themes and of the theme in development. Every other path is 404.
-func (h *themeHandler) Serve(c *fiber.Ctx) error {
-	release, name := c.Params("release"), c.Params("*")
+func (h *themeHandler) Serve(w http.ResponseWriter, r *http.Request) {
+	release, name := r.PathValue("release"), r.PathValue("name")
 	if release == h.fallback.Release {
 		if name != "theme.css" {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return
 		}
-		return sendThemeFile(c, theme.ContentType(name), h.fallback.CSS)
+		sendThemeFile(w, theme.ContentType(name), h.fallback.CSS)
+		return
 	}
 	contentType := theme.ContentType(name)
 	if contentType == "" {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 	if release == theme.DevRelease {
-		return h.serveDev(c, contentType, name)
+		h.serveDev(w, contentType, name)
+		return
 	}
 	b, ok := h.assets.Asset(release, name)
 	if !ok {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
-	return sendThemeFile(c, contentType, b)
+	sendThemeFile(w, contentType, b)
 }
 
 // serveDev serves assets/name of the theme in development. Every response is
 // no-store, so a reload gets the current file (privilege #6). A failed check
 // of theme.css is an error status; the dev proxy shows its text.
-func (h *themeHandler) serveDev(c *fiber.Ctx, contentType, name string) error {
-	c.Set("Cache-Control", "no-store")
+func (h *themeHandler) serveDev(w http.ResponseWriter, contentType, name string) {
+	w.Header().Set("Cache-Control", "no-store")
 	b, ok, err := h.assets.DevAsset(name)
 	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
+		SendStatus(w, http.StatusInternalServerError)
+		return
 	}
 	if !ok {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
-	c.Set("Content-Type", contentType)
-	return c.Send(b)
+	w.Header().Set("Content-Type", contentType)
+	send(w, http.StatusOK, b)
 }
 
-func sendThemeFile(c *fiber.Ctx, contentType string, b []byte) error {
-	c.Set("Content-Type", contentType)
-	c.Set("Cache-Control", "public, max-age=31536000, immutable")
-	return c.Send(b)
+func sendThemeFile(w http.ResponseWriter, contentType string, b []byte) {
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	send(w, http.StatusOK, b)
 }

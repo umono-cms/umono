@@ -384,10 +384,10 @@ func (h *mediaHandler) ServePending(c *fiber.Ctx) error {
 	return c.SendStream(reader, int(meta.Size))
 }
 
-func (h *mediaHandler) Serve(c *fiber.Ctx) error {
-	filename := c.Params("filename")
+func (h *mediaHandler) Serve(w http.ResponseWriter, r *http.Request) {
+	filename := r.PathValue("filename")
 	if filename == "" {
-		filename = c.Params("*")
+		filename = r.PathValue("path")
 		if filename != "" && !strings.HasPrefix(filepath.ToSlash(filename), "variants/") {
 			filename = filepath.Join("variants", filename)
 		}
@@ -395,45 +395,59 @@ func (h *mediaHandler) Serve(c *fiber.Ctx) error {
 	ext := strings.TrimPrefix(filepath.Ext(filename), ".")
 	id := strings.TrimSuffix(filename, "."+ext)
 	if id == "" || ext == "" {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 
 	if strings.HasPrefix(filepath.ToSlash(filename), "variants/") {
-		reader, meta, err := h.mediaService.OpenVariantByPathKey(c.UserContext(), filepath.Join("uploads", filepath.ToSlash(filename)))
+		reader, meta, err := h.mediaService.OpenVariantByPathKey(r.Context(), filepath.Join("uploads", filepath.ToSlash(filename)))
 		if err != nil {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return
 		}
-		c.Set(fiber.HeaderCacheControl, mediaCacheControl)
-		c.Type(ext)
-		c.Set(fiber.HeaderContentType, meta.ContentType)
-		if meta.Size > 0 {
-			c.Set(fiber.HeaderContentLength, strconv.FormatInt(meta.Size, 10))
-		}
-		return c.SendStream(reader, int(meta.Size))
+		w.Header().Set("Cache-Control", mediaCacheControl)
+		sendMedia(w, r, reader, meta.ContentType, meta.Size)
+		return
 	}
 
 	item, err := h.mediaService.GetByID(id)
 	if err != nil {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 
-	reader, meta, err := h.mediaService.OpenByIDAndExt(c.UserContext(), id, ext)
+	reader, meta, err := h.mediaService.OpenByIDAndExt(r.Context(), id, ext)
 	if err != nil {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 
 	storage, err := h.storageService.GetByID(item.StorageID)
 	if err == nil && storage.Type == models.StorageTypeLocal {
-		c.Set(fiber.HeaderCacheControl, mediaCacheControl)
+		w.Header().Set("Cache-Control", mediaCacheControl)
 	}
 
-	c.Type(ext)
-	c.Set(fiber.HeaderContentType, meta.ContentType)
-	if meta.Size > 0 {
-		c.Set(fiber.HeaderContentLength, strconv.FormatInt(meta.Size, 10))
-	}
+	sendMedia(w, r, reader, meta.ContentType, meta.Size)
+}
 
-	return c.SendStream(reader, int(meta.Size))
+// sendMedia answers 200 with the media of reader: size bytes with that
+// Content-Length, nothing when size is 0, and the whole reader when the size
+// is not known. A HEAD request does not read it.
+func sendMedia(w http.ResponseWriter, r *http.Request, reader io.ReadCloser, contentType string, size int64) {
+	defer reader.Close()
+	w.Header().Set("Content-Type", contentType)
+	if size > 0 {
+		w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	if size >= 0 {
+		io.CopyN(w, reader, size)
+		return
+	}
+	io.Copy(w, reader)
 }
 
 type mediaDetailData struct {

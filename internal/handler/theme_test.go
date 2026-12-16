@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/theme"
 )
 
@@ -28,7 +27,7 @@ func (f fakeThemeAssets) DevAsset(name string) ([]byte, bool, error) {
 	return b, ok, nil
 }
 
-func newThemeTestApp(t *testing.T) *fiber.App {
+func newThemeTestApp(t *testing.T) *http.ServeMux {
 	t.Helper()
 
 	h := NewThemeHandler(theme.Fallback{
@@ -41,9 +40,9 @@ func newThemeTestApp(t *testing.T) *fiber.App {
 		"dev-error/theme.css":        []byte("x"),
 	})
 
-	app := fiber.New()
-	app.Get("/_theme/:release/*", h.Serve)
-	return app
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_theme/{release}/{name...}", h.Serve)
+	return mux
 }
 
 func TestThemeServesFallbackCSS(t *testing.T) {
@@ -51,10 +50,7 @@ func TestThemeServesFallbackCSS(t *testing.T) {
 
 	path := "/_theme/fallback-abc123abc123/theme.css"
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request %s: %v", path, err)
-	}
+	resp := serve(app, req)
 
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("path %s: got status %d, want %d", path, got, want)
@@ -90,10 +86,7 @@ func TestThemeNotFound(t *testing.T) {
 
 	for _, path := range cases {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
-		resp, err := app.Test(req)
-		if err != nil {
-			t.Fatalf("request %s: %v", path, err)
-		}
+		resp := serve(app, req)
 
 		if got, want := resp.StatusCode, http.StatusNotFound; got != want {
 			t.Fatalf("path %s: got status %d, want %d", path, got, want)
@@ -117,10 +110,7 @@ func TestThemeServesActiveThemeAssets(t *testing.T) {
 		c := c
 		t.Run(c.path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, c.path, nil)
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatalf("request %s: %v", c.path, err)
-			}
+			resp := serve(app, req)
 
 			if got, want := resp.StatusCode, http.StatusOK; got != want {
 				t.Fatalf("path %s: got status %d, want %d", c.path, got, want)
@@ -150,10 +140,7 @@ func TestThemeServesDevAssetsWithoutCache(t *testing.T) {
 
 	path := "/_theme/dev/fonts/a.woff2"
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("request %s: %v", path, err)
-	}
+	resp := serve(app, req)
 
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("path %s: got status %d, want %d", path, got, want)
@@ -187,10 +174,7 @@ func TestThemeDevAssetErrors(t *testing.T) {
 		c := c
 		t.Run(c.path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, c.path, nil)
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatalf("request %s: %v", c.path, err)
-			}
+			resp := serve(app, req)
 
 			if got, want := resp.StatusCode, c.status; got != want {
 				t.Fatalf("path %s: got status %d, want %d", c.path, got, want)

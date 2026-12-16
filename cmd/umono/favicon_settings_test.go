@@ -13,8 +13,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/gofiber/fiber/v2"
 )
 
 // faviconTestPNG returns a valid one-pixel PNG image.
@@ -58,7 +56,7 @@ func faviconHash(content []byte) string {
 }
 
 // sendFavicon sends a favicon form request to the admin settings endpoint.
-func sendFavicon(t *testing.T, app *fiber.App, cookie, method, name string, content []byte) (int, string) {
+func sendFavicon(t *testing.T, app http.Handler, cookie, method, name string, content []byte) (int, string) {
 	t.Helper()
 
 	var body bytes.Buffer
@@ -81,10 +79,7 @@ func sendFavicon(t *testing.T, app *fiber.App, cookie, method, name string, cont
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("HX-Request", "true")
 
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	res := serve(t, app, req)
 	defer res.Body.Close()
 
 	responseBody, err := io.ReadAll(res.Body)
@@ -95,14 +90,11 @@ func sendFavicon(t *testing.T, app *fiber.App, cookie, method, name string, cont
 }
 
 // getFavicon requests the favicon and returns its response.
-func getFavicon(t *testing.T, app *fiber.App) (int, string, []byte) {
+func getFavicon(t *testing.T, app http.Handler) (int, string, []byte) {
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	res := serve(t, app, req)
 	defer res.Body.Close()
 
 	body, err := io.ReadAll(res.Body)

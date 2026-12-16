@@ -9,15 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 	"github.com/umono-cms/themecore"
-	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -58,7 +54,7 @@ func fixtureRender(t *testing.T) service.PageRender {
 	}
 }
 
-func newSitePageTestApp(t *testing.T, themes service.PageThemes) (*fiber.App, *service.SitePageService) {
+func newSitePageTestApp(t *testing.T, themes service.PageThemes) (*http.ServeMux, *service.SitePageService) {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -79,15 +75,13 @@ func newSitePageTestApp(t *testing.T, themes service.PageThemes) (*fiber.App, *s
 	if themes != nil {
 		sps.SetPageThemes(themes)
 	}
-	h := NewSiteHandler(sps, service.NewOptionService(optionRepo, nil), "fallback-abc123abc123")
+	h := NewSiteHandler(sps, service.NewOptionService(optionRepo, nil), stubFaviconSource{}, "fallback-abc123abc123")
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{$}", h.RenderSitePage)
+	mux.HandleFunc("GET /{slug}", h.RenderSitePage)
 
-	app := fiber.New(fiber.Config{Views: engine})
-	app.Get("/:slug?", h.RenderSitePage)
-
-	return app, sps
+	return mux, sps
 }
 
 func TestSitePageLinksThemeStylesheet(t *testing.T) {
@@ -112,10 +106,7 @@ func TestSitePageLinksThemeStylesheet(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatalf("app.Test() error = %v", err)
-			}
+			resp := serve(app, req)
 
 			if got, want := resp.StatusCode, tc.status; got != want {
 				t.Fatalf("resp.StatusCode = %d, want %d", got, want)
@@ -175,10 +166,7 @@ func TestSitePageSendsContentSecurityPolicy(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/gallery", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() first error = %v", err)
-	}
+	resp := serve(app, req)
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}
@@ -203,10 +191,7 @@ func TestSitePageSendsContentSecurityPolicy(t *testing.T) {
 	}
 
 	req2 := httptest.NewRequest(http.MethodGet, "/gallery", nil)
-	resp2, err := app.Test(req2)
-	if err != nil {
-		t.Fatalf("app.Test() second error = %v", err)
-	}
+	resp2 := serve(app, req2)
 	body2, err := io.ReadAll(resp2.Body)
 	if err != nil {
 		t.Fatalf("io.ReadAll() second error = %v", err)
@@ -217,10 +202,7 @@ func TestSitePageSendsContentSecurityPolicy(t *testing.T) {
 	}
 
 	req3 := httptest.NewRequest(http.MethodGet, "/missing", nil)
-	resp3, err := app.Test(req3)
-	if err != nil {
-		t.Fatalf("app.Test() missing error = %v", err)
-	}
+	resp3 := serve(app, req3)
 	if got, want := resp3.StatusCode, http.StatusNotFound; got != want {
 		t.Fatalf("resp3.StatusCode = %d, want %d", got, want)
 	}
@@ -246,16 +228,13 @@ func TestSitePageETag(t *testing.T) {
 		t.Fatalf("sps.Create() errs = %v", errs)
 	}
 
-	get := func(t *testing.T, app *fiber.App, path, ifNoneMatch string) (*http.Response, string) {
+	get := func(t *testing.T, app http.Handler, path, ifNoneMatch string) (*http.Response, string) {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		if ifNoneMatch != "" {
 			req.Header.Set("If-None-Match", ifNoneMatch)
 		}
-		resp, err := app.Test(req)
-		if err != nil {
-			t.Fatalf("app.Test() error = %v", err)
-		}
+		resp := serve(app, req)
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
 			t.Fatalf("io.ReadAll() error = %v", err)
@@ -347,10 +326,7 @@ func TestSitePageRendersWithTheTheme(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/post", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serve(app, req)
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}
@@ -380,10 +356,7 @@ func TestSitePageRendersWithTheFallback(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/a", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serve(app, req)
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}

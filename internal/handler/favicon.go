@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
 
 	"github.com/gofiber/fiber/v2"
@@ -43,26 +44,26 @@ func NewFaviconHandler(source FaviconSource) *FaviconHandler {
 
 // Serve writes the favicon of the site, or answers 404 when the site has none.
 // The 404 page of the site is not rendered: the body stays empty.
-func (h *FaviconHandler) Serve(c *fiber.Ctx) error {
+func (h *FaviconHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	current, ok := h.source.Current()
 	if !ok {
-		c.Status(fiber.StatusNotFound)
-		return nil
+		w.WriteHeader(http.StatusNotFound)
+		return
 	}
 
 	etag := strconv.Quote(current.SHA256)
 
-	c.Set("Content-Type", current.ContentType)
-	c.Set("X-Content-Type-Options", "nosniff")
-	c.Set("Cache-Control", "no-cache")
-	c.Set("ETag", etag)
+	w.Header().Set("Content-Type", current.ContentType)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", etag)
 
-	if etagMatches(c.Get("If-None-Match"), etag) {
-		c.Status(fiber.StatusNotModified)
-		return nil
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
 	}
 
-	return c.Send(current.Content)
+	send(w, http.StatusOK, current.Content)
 }
 
 // faviconHref returns the address the templates link the favicon with:

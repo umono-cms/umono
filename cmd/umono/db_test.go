@@ -65,10 +65,7 @@ func TestOpenDBLogsNoErrorsInTheFirstMinutesOfANewProject(t *testing.T) {
 	}
 
 	for _, path := range []string{"/", "/admin/login", "/favicon.ico"} {
-		resp, err := app.Test(httptest.NewRequest("GET", path, nil), -1)
-		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
-		}
+		resp := serve(t, app, httptest.NewRequest("GET", path, nil))
 		resp.Body.Close()
 	}
 

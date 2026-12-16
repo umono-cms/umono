@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono/internal/credentials"
 	"github.com/umono-cms/umono/internal/models"
@@ -27,7 +26,7 @@ const (
 
 // newTestApp builds the app in a temporary working directory with an empty
 // database and the admin credentials testAdminUsername and testAdminPassword.
-func newTestApp(t *testing.T) (*fiber.App, *gorm.DB) {
+func newTestApp(t *testing.T) (*umonoApp, *gorm.DB) {
 	t.Chdir(t.TempDir())
 
 	for _, kv := range []struct{ key, value string }{
@@ -88,10 +87,7 @@ func TestFaviconRouteWithoutAFavicon(t *testing.T) {
 	app, _ := newTestApp(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	res := serve(t, app, req)
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusNotFound {
@@ -127,10 +123,7 @@ func TestFaviconRouteServesTheFaviconLoadedAtStartup(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	res := serve(t, app, req)
 	defer res.Body.Close()
 
 	if res.StatusCode != http.StatusOK {
@@ -156,17 +149,14 @@ func TestFaviconRouteServesTheFaviconLoadedAtStartup(t *testing.T) {
 
 // getPage requests path and returns the body it answers with. It does not
 // follow the redirects. It fails unless the status is 200 or 404.
-func getPage(t *testing.T, app *fiber.App, path, cookie string) string {
+func getPage(t *testing.T, app http.Handler, path, cookie string) string {
 	t.Helper()
 
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	if cookie != "" {
 		req.Header.Set("Cookie", cookie)
 	}
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("%s: test: %v", path, err)
-	}
+	res := serve(t, app, req)
 	body, err := io.ReadAll(res.Body)
 	res.Body.Close()
 	if err != nil {
@@ -180,7 +170,7 @@ func getPage(t *testing.T, app *fiber.App, path, cookie string) string {
 
 // faviconPages returns the body of every full page of the site and of the
 // admin, by path. The pages of the admin need a session, so it signs in.
-func faviconPages(t *testing.T, app *fiber.App) map[string]string {
+func faviconPages(t *testing.T, app http.Handler) map[string]string {
 	t.Helper()
 
 	pages := map[string]string{}
@@ -252,16 +242,13 @@ func TestTemplatesLinkTheFavicon(t *testing.T) {
 }
 
 // loginCookie signs in and returns the session cookie as a Cookie header value.
-func loginCookie(t *testing.T, app *fiber.App) string {
+func loginCookie(t *testing.T, app http.Handler) string {
 	form := url.Values{"username": {testAdminUsername}, "password": {testAdminPassword}}
 	req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("login request: %v", err)
-	}
+	res := serve(t, app, req)
 
 	for _, c := range res.Cookies() {
 		if c.Name == "session_id" {
@@ -318,7 +305,7 @@ var skippedRoutes = map[string]string{
 
 // get requests path and follows the redirects. It returns the last status and
 // body.
-func get(t *testing.T, app *fiber.App, path, cookie string, htmx bool) (int, string) {
+func get(t *testing.T, app http.Handler, path, cookie string, htmx bool) (int, string) {
 	t.Helper()
 	for i := 0; i < 5; i++ {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -328,10 +315,7 @@ func get(t *testing.T, app *fiber.App, path, cookie string, htmx bool) (int, str
 		if htmx {
 			req.Header.Set("HX-Request", "true")
 		}
-		res, err := app.Test(req, -1)
-		if err != nil {
-			t.Fatalf("%s: test: %v", path, err)
-		}
+		res := serve(t, app, req)
 		body, err := io.ReadAll(res.Body)
 		res.Body.Close()
 		if err != nil {
@@ -385,7 +369,7 @@ func TestAdminRoutesRender(t *testing.T) {
 	ids := seedContent(t, db)
 	cookie := loginCookie(t, app)
 
-	for _, route := range app.GetRoutes(true) {
+	for _, route := range app.admin.GetRoutes(true) {
 		if route.Method != http.MethodGet || !strings.HasPrefix(route.Path, "/admin") {
 			continue
 		}

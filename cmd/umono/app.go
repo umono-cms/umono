@@ -6,10 +6,8 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/fiber/v2/middleware/filesystem"
 	"github.com/gofiber/template/html/v2"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono"
@@ -26,9 +24,20 @@ import (
 	"gorm.io/gorm"
 )
 
+// umonoApp is the HTTP handler of Umono. The visitor surface is served with
+// net/http; admin is the Fiber app of the admin interface, which serves /admin,
+// the paths under it and POST /login until it moves to net/http too.
+type umonoApp struct {
+	http.Handler
+	admin *fiber.App
+}
+
+// bodyLimit is the longest request body: the largest image upload.
+const bodyLimit = service.LocalStorageImageUploadBodyLimitMB * 1024 * 1024
+
 // newApp migrates db, wires the services and handlers and registers the
 // routes. It does not listen.
-func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*fiber.App, error) {
+func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*umonoApp, error) {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
@@ -155,7 +164,8 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 
 	previewHandler := handler.NewPreviewHandler(sitePageService, componentService)
 	fallbackTheme := theme.NewFallback()
-	siteHandler := handler.NewSiteHandler(sitePageService, optionService, fallbackTheme.Release)
+	siteHandler := handler.NewSiteHandler(sitePageService, optionService, faviconService, fallbackTheme.Release)
+	staticHandler := handler.NewStaticHandler(umono.Public(), umono.Version)
 	themeHandler := handler.NewThemeHandler(fallbackTheme, themeService)
 	sitePageHandler := handler.NewSitePageHandler(sitePageService, componentService, themeService)
 	componentHandler := handler.NewComponentHandler(componentService, sitePageService)
@@ -181,7 +191,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 
 	app := fiber.New(fiber.Config{
 		Views:     engine,
-		BodyLimit: service.LocalStorageImageUploadBodyLimitMB * 1024 * 1024,
+		BodyLimit: bodyLimit,
 		// Request values such as FormValue point into a buffer that the next
 		// request reuses. Services keep some of them in memory, for example
 		// the globals of the content compiler.
@@ -195,19 +205,6 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	app.Use(middleware.I18nContext(optionService, bundle))
 	app.Use(faviconHandler.SetHref)
 
-	app.Use("/static", staticCacheControl(umono.Version), filesystem.New(filesystem.Config{
-		Root:   http.FS(umono.Public()),
-		Browse: false,
-	}))
-
-	if os.Getenv("APP_ENV") == "dev" {
-		app.Use(func(c *fiber.Ctx) error {
-			if c.Get("HX-Request") == "true" {
-				time.Sleep(400 * time.Millisecond)
-			}
-			return c.Next()
-		})
-	}
 	admin := app.Group("/admin")
 	admin.Use(middleware.HTMXContext())
 
@@ -423,29 +420,30 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	)
 
 	app.Post("/login", authHandler.Login)
-	app.Get("/uploads/variants/*", mediaHandler.Serve)
-	app.Get("/uploads/:filename", mediaHandler.Serve)
 
-	app.Get("/_umono/:file", shellHandler.Serve)
-	app.Get("/_theme/:release/*", themeHandler.Serve)
-	app.Get("/favicon.ico", faviconHandler.Serve)
-	app.Get("/robots.txt", siteHandler.RenderRobotsTxt)
-	app.Get("/sitemap.xml", siteHandler.RenderSitemap)
+	adminApp := fiberHandler(app)
 
-	app.Get("/:slug?", siteHandler.RenderSitePage)
-	return app, nil
-}
+	visitor := http.NewServeMux()
+	visitor.Handle("POST /login", adminApp)
+	visitor.HandleFunc("GET /uploads/variants/{path...}", mediaHandler.Serve)
+	visitor.HandleFunc("GET /uploads/{filename}", mediaHandler.Serve)
+	visitor.HandleFunc("GET /_umono/{file}", shellHandler.Serve)
+	// /_theme/<release> has a route of its own, which answers 404. Without
+	// it ServeMux would redirect it to /_theme/<release>/, the path of the
+	// route below, and redirectTrailingSlash would redirect that back.
+	visitor.HandleFunc("GET /_theme/{release}", themeHandler.Serve)
+	visitor.HandleFunc("GET /_theme/{release}/{name...}", themeHandler.Serve)
+	visitor.Handle("GET /static/", http.StripPrefix("/static", staticHandler))
+	visitor.HandleFunc("GET /favicon.ico", faviconHandler.Serve)
+	visitor.HandleFunc("GET /robots.txt", siteHandler.RenderRobotsTxt)
+	visitor.HandleFunc("GET /sitemap.xml", siteHandler.RenderSitemap)
+	visitor.HandleFunc("GET /{$}", siteHandler.RenderSitePage)
+	visitor.HandleFunc("GET /{slug}", siteHandler.RenderSitePage)
 
-// staticCacheControl sets the cache of /static. A release caches the files
-// for a year: their URLs carry the version, which changes with every
-// release. A local build is always "dev", so the browser revalidates them.
-func staticCacheControl(version string) fiber.Handler {
-	value := "public, max-age=31536000, immutable"
-	if version == "dev" {
-		value = "no-cache"
+	site := poweredBy(middleware.Language(optionService, bundle)(redirectTrailingSlash(visitor)))
+	root := dispatchAdmin(adminApp, site)
+	if os.Getenv("APP_ENV") == "dev" {
+		root = delayHTMX(root)
 	}
-	return func(c *fiber.Ctx) error {
-		c.Set("Cache-Control", value)
-		return c.Next()
-	}
+	return &umonoApp{Handler: limitBody(bodyLimit, root), admin: app}, nil
 }

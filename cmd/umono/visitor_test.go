@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/themecore"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/service"
@@ -105,7 +104,7 @@ func installVisitorTheme(t *testing.T, db *gorm.DB, dir string) uint {
 // theme, a page bound to its post layout, an uploaded image, a favicon, a
 // robots.txt and the site address. The app is built again after the site is
 // stored, because it loads the favicon and the active themes at startup.
-func newVisitorApp(t *testing.T) *fiber.App {
+func newVisitorApp(t *testing.T) *umonoApp {
 	t.Helper()
 
 	dir, err := filepath.Abs(filepath.Join("testdata", "visitor"))
@@ -260,23 +259,19 @@ var updateVisitor = flag.Bool("update", false, "rewrite testdata/visitor/respons
 // serveVisitor sends req to app and returns the response. It and the type of
 // app are the only parts of TestVisitorSurface that depend on the HTTP
 // framework.
-func serveVisitor(t *testing.T, app *fiber.App, req *http.Request) *http.Response {
+func serveVisitor(t *testing.T, app http.Handler, req *http.Request) *http.Response {
 	t.Helper()
-
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("%s %s: %v", req.Method, req.URL, err)
-	}
-
-	return res
+	return serve(t, app, req)
 }
 
 // TestVisitorSurface pins the responses of the paths a visitor and a theme
 // see: the pages, /_theme/, /_umono/, /robots.txt, /sitemap.xml,
 // /favicon.ico, /static/ and /uploads/. Each response, as visitorResponse
 // writes it, must equal its file in testdata/visitor/responses. The files were
-// recorded with Fiber. Moving the HTTP layer to net/http does not change them;
-// it changes only serveVisitor and the type of the app. The requests are for
+// recorded with Fiber. Moving the HTTP layer to net/http changes them only
+// where the behavior of the framework is left to net/http and where Umono
+// changes on purpose, such as the redirect of a path with a trailing slash.
+// The requests are for
 // the host example.com, as httptest.NewRequest makes them, so the page's
 // image on http://example.com is of the page's own origin.
 func TestVisitorSurface(t *testing.T) {

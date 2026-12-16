@@ -73,7 +73,8 @@ func main() {
 		port = ":" + envPort
 	}
 
-	log.Fatal(app.Listen(port))
+	log.Printf("listening on %s", port)
+	log.Fatal(newServer(port, app).ListenAndServe())
 }
 
 // openDB opens the SQLite database at path. GORM writes slow queries and

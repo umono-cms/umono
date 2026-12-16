@@ -26,10 +26,7 @@ func TestStaticCacheControl(t *testing.T) {
 			t.Cleanup(func() { umono.Version = old })
 
 			app, _ := newTestApp(t)
-			res, err := app.Test(httptest.NewRequest(http.MethodGet, "/static/js/admin.js?v="+tc.version, nil), -1)
-			if err != nil {
-				t.Fatalf("test: %v", err)
-			}
+			res := serve(t, app, httptest.NewRequest(http.MethodGet, "/static/js/admin.js?v="+tc.version, nil))
 			if res.StatusCode != http.StatusOK {
 				t.Fatalf("status = %d", res.StatusCode)
 			}
@@ -37,5 +34,18 @@ func TestStaticCacheControl(t *testing.T) {
 				t.Errorf("Cache-Control = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestStaticDirectoryNotFound checks that a directory under /static/ is 404,
+// as a missing file is, and its content is not listed.
+func TestStaticDirectoryNotFound(t *testing.T) {
+	app, _ := newTestApp(t)
+
+	for _, path := range []string{"/static/css", "/static/fonts/inter"} {
+		res := serve(t, app, httptest.NewRequest(http.MethodGet, path, nil))
+		if res.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: status = %d, want 404", path, res.StatusCode)
+		}
 	}
 }
