@@ -78,14 +78,15 @@ func faviconHref(source FaviconSource) string {
 	return "/favicon.ico?v=" + current.SHA256
 }
 
-// SetHref is a middleware that puts the address the templates link the favicon
-// with into the locals: /favicon.ico?v= and the SHA-256 of the favicon, or ""
-// when there is none. ?v= changes the address when the favicon changes, because
+// Href is a middleware that gives the views the address they link the
+// favicon with: /favicon.ico?v= and the SHA-256 of the favicon, or "" when
+// there is none. ?v= changes the address when the favicon changes, because
 // browsers keep the favicon in a cache of their own. It reads the favicon on
 // every request, so a new favicon is linked from the next request on.
-func (h *FaviconHandler) SetHref(c *fiber.Ctx) error {
-	c.Locals(faviconHrefLocal, faviconHref(h.source))
-	return c.Next()
+func (h *FaviconHandler) Href(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, withFaviconHref(r, faviconHref(h.source)))
+	})
 }
 
 // FaviconSettingsHandler uploads and removes the favicon from Settings →

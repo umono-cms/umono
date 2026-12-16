@@ -12,9 +12,11 @@ import (
 	"github.com/valyala/fasthttp"
 )
 
-// fiberHandler passes requests to app, the Fiber app of the admin interface,
-// and writes its responses as Fiber's server wrote them. It stays until the
-// admin interface moves to net/http.
+// fiberHandler passes requests to app, the Fiber app of the handlers of the
+// admin interface that are not on net/http yet, with the values the
+// middlewares give a request as its locals. It writes the responses as
+// Fiber's server wrote them, after the headers the middlewares set. It stays
+// until the admin interface moves to net/http.
 //
 // fasthttp writes the response and net/http reads it back, so its status,
 // headers and body are the ones Fiber's server sent. Fiber's adaptor would
@@ -51,6 +53,9 @@ func fiberHandler(app *fiber.App) http.Handler {
 		}
 		var ctx fasthttp.RequestCtx
 		ctx.Init(&req, remoteAddr, nil)
+		for key, value := range handler.FiberLocals(r) {
+			ctx.SetUserValue(key, value)
+		}
 		handle(&ctx)
 
 		// As fasthttp's server, a HEAD response has no body and keeps the
@@ -72,8 +77,8 @@ func fiberHandler(app *fiber.App) http.Handler {
 		}
 		defer res.Body.Close()
 
+		// The headers the middlewares set are kept.
 		header := w.Header()
-		clear(header)
 		for key, values := range res.Header {
 			if key != "Connection" {
 				header[key] = values

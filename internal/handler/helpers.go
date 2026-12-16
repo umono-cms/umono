@@ -15,8 +15,8 @@ import (
 	"github.com/gofiber/fiber/v2"
 )
 
-// viewData adds the values every view gets to data.
-func viewData(c *fiber.Ctx, data fiber.Map) fiber.Map {
+// fiberViewData adds the values every view gets to data.
+func fiberViewData(c *fiber.Ctx, data fiber.Map) fiber.Map {
 	if data == nil {
 		data = fiber.Map{}
 	}
@@ -66,7 +66,7 @@ func renderBytes(c *fiber.Ctx, name string, data fiber.Map, layouts ...string) (
 		return nil, err
 	}
 	var buf bytes.Buffer
-	if err := templates.Render(&buf, name, viewData(c, data), layouts...); err != nil {
+	if err := templates.Render(&buf, name, fiberViewData(c, data), layouts...); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil

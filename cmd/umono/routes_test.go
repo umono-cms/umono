@@ -299,8 +299,8 @@ func seedContent(t *testing.T, db *gorm.DB) map[string]string {
 // skippedRoutes are the admin GET routes the test does not render, with the
 // reason.
 var skippedRoutes = map[string]string{
-	"/admin/login":                        "rendered signed out at the end of the test",
-	"/admin/media/pending/:token/preview": "needs a pending upload",
+	"/admin/login":                         "rendered signed out at the end of the test",
+	"/admin/media/pending/{token}/preview": "needs a pending upload",
 }
 
 // get requests path and follows the redirects. It returns the last status and
@@ -331,23 +331,23 @@ func get(t *testing.T, app http.Handler, path, cookie string, htmx bool) (int, s
 	return 0, ""
 }
 
-// routePath fills the :id parameter of an admin route from ids, which maps a
+// routePath fills the {id} parameter of an admin route from ids, which maps a
 // route prefix to the value. It reports false if the route has another
 // parameter or no value.
 func routePath(route string, ids map[string]string) (string, bool) {
-	i := strings.Index(route, ":")
+	i := strings.Index(route, "{")
 	if i < 0 {
 		return route, true
 	}
-	if !strings.HasPrefix(route[i:], ":id") {
+	if !strings.HasPrefix(route[i:], "{id}") {
 		return "", false
 	}
 	id, ok := ids[route[:i]]
 	if !ok {
 		return "", false
 	}
-	path := route[:i] + id + route[i+len(":id"):]
-	if strings.Contains(path, ":") {
+	path := route[:i] + id + route[i+len("{id}"):]
+	if strings.Contains(path, "{") {
 		return "", false
 	}
 	return path, true
@@ -369,17 +369,18 @@ func TestAdminRoutesRender(t *testing.T) {
 	ids := seedContent(t, db)
 	cookie := loginCookie(t, app)
 
-	for _, route := range app.admin.GetRoutes(true) {
-		if route.Method != http.MethodGet || !strings.HasPrefix(route.Path, "/admin") {
+	for _, pattern := range app.adminRoutes {
+		method, route, _ := strings.Cut(pattern, " ")
+		if method != http.MethodGet || !strings.HasPrefix(route, "/admin") {
 			continue
 		}
-		if reason, ok := skippedRoutes[route.Path]; ok {
-			t.Logf("skip %s: %s", route.Path, reason)
+		if reason, ok := skippedRoutes[route]; ok {
+			t.Logf("skip %s: %s", route, reason)
 			continue
 		}
-		path, ok := routePath(route.Path, ids)
+		path, ok := routePath(route, ids)
 		if !ok {
-			t.Errorf("%s: no value for its parameters", route.Path)
+			t.Errorf("%s: no value for its parameters", route)
 			continue
 		}
 		status, body := get(t, app, path, cookie, true)
