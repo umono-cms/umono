@@ -3,6 +3,7 @@ package main
 import (
 	"io"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -48,6 +49,26 @@ func dispatchAdmin(admin, site http.Handler) http.Handler {
 			return
 		}
 		site.ServeHTTP(w, r)
+	})
+}
+
+// redirectTrailingSlash redirects a GET or a HEAD of a path that ends with
+// "/" permanently to the path without it, with the query kept: /yazi/ and
+// /yazi// go to /yazi. The same page used to be served at these addresses,
+// and links from outside the site may use them. / is not redirected. The
+// path is cleaned, so the redirect never leaves the site.
+func redirectTrailingSlash(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent := r.URL.EscapedPath()
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || sent == "/" || !strings.HasSuffix(sent, "/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		target := path.Clean(sent)
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
 	})
 }
 

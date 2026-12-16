@@ -268,8 +268,10 @@ func serveVisitor(t *testing.T, app http.Handler, req *http.Request) *http.Respo
 // see: the pages, /_theme/, /_umono/, /robots.txt, /sitemap.xml,
 // /favicon.ico, /static/ and /uploads/. Each response, as visitorResponse
 // writes it, must equal its file in testdata/visitor/responses. The files were
-// recorded with Fiber. Moving the HTTP layer to net/http does not change them;
-// it changes only serveVisitor and the type of the app. The requests are for
+// recorded with Fiber. Moving the HTTP layer to net/http changes them only
+// where the behavior of the framework is left to net/http and where Umono
+// changes on purpose, such as the redirect of a path with a trailing slash.
+// The requests are for
 // the host example.com, as httptest.NewRequest makes them, so the page's
 // image on http://example.com is of the page's own origin.
 func TestVisitorSurface(t *testing.T) {

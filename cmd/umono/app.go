@@ -437,7 +437,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	visitor.HandleFunc("GET /{$}", siteHandler.RenderSitePage)
 	visitor.HandleFunc("GET /{slug}", siteHandler.RenderSitePage)
 
-	site := poweredBy(middleware.Language(optionService, bundle)(routeRawPath(visitor)))
+	site := poweredBy(middleware.Language(optionService, bundle)(redirectTrailingSlash(routeRawPath(visitor))))
 	root := dispatchAdmin(adminApp, site)
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
