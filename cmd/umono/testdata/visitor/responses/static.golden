@@ -1,7 +1,8 @@
 200 OK
+Accept-Ranges: bytes
 Cache-Control: no-cache
 Content-Language: en
-Content-Type: text/css
+Content-Type: text/css; charset=utf-8
 X-Powered-By: Umono
 
 @font-face {

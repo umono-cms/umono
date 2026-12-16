@@ -1,7 +1,6 @@
 package main
 
 import (
-	"io"
 	"net/http"
 	"path"
 	"strings"
@@ -10,12 +9,9 @@ import (
 	"github.com/umono-cms/umono/internal/handler"
 )
 
-// limitBody answers 413 to a request whose body is longer than limit before
-// any handler runs, as Fiber's BodyLimit did. A body without a length is cut
-// after limit bytes, and the handler that reads it answers 413. The part of
-// the body the handler did not read is read after it, as Fiber read every
-// body before its handler: net/http would close the connection with the body
-// unread, and a client still sending it could lose the response.
+// limitBody keeps request bodies within limit. A body declared longer is
+// answered with 413 before it is read, and any other body is cut after limit
+// bytes, so the handler that reads it gets an error.
 func limitBody(limit int64, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.ContentLength > limit {
@@ -24,7 +20,6 @@ func limitBody(limit int64, next http.Handler) http.Handler {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
-		io.Copy(io.Discard, r.Body)
 	})
 }
 

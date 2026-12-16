@@ -5,8 +5,9 @@ import (
 	"strconv"
 )
 
-// SendStatus answers with code and its status text as a plain text body, as
-// Fiber's SendStatus did. A 304 has no body.
+// SendStatus answers with code and its status text as a plain text body: the
+// answer of Umono's handlers to a missing file or a failure. A 304 has no
+// body.
 func SendStatus(w http.ResponseWriter, code int) {
 	if code == http.StatusNotModified {
 		w.WriteHeader(code)
@@ -16,8 +17,8 @@ func SendStatus(w http.ResponseWriter, code int) {
 	send(w, code, []byte(http.StatusText(code)))
 }
 
-// send answers with code and body. The length of body is the Content-Length,
-// which Fiber always sent.
+// send answers with code and body, with the length of body as the
+// Content-Length.
 func send(w http.ResponseWriter, code int, body []byte) {
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(code)

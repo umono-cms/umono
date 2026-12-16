@@ -430,9 +430,9 @@ func (h *mediaHandler) Serve(w http.ResponseWriter, r *http.Request) {
 	sendMedia(w, r, reader, meta.ContentType, meta.Size)
 }
 
-// sendMedia answers 200 with the media of reader, as Fiber's SendStream did:
-// size bytes with that Content-Length, nothing when size is 0, and the whole
-// reader when the size is not known. A HEAD request does not read it.
+// sendMedia answers 200 with the media of reader: size bytes with that
+// Content-Length, nothing when size is 0, and the whole reader when the size
+// is not known. A HEAD request does not read it.
 func sendMedia(w http.ResponseWriter, r *http.Request, reader io.ReadCloser, contentType string, size int64) {
 	defer reader.Close()
 	w.Header().Set("Content-Type", contentType)

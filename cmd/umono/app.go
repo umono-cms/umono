@@ -428,16 +428,19 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	visitor.HandleFunc("GET /uploads/variants/{path...}", mediaHandler.Serve)
 	visitor.HandleFunc("GET /uploads/{filename}", mediaHandler.Serve)
 	visitor.HandleFunc("GET /_umono/{file}", shellHandler.Serve)
+	// /_theme/<release> has a route of its own, which answers 404. Without
+	// it ServeMux would redirect it to /_theme/<release>/, the path of the
+	// route below, and redirectTrailingSlash would redirect that back.
 	visitor.HandleFunc("GET /_theme/{release}", themeHandler.Serve)
 	visitor.HandleFunc("GET /_theme/{release}/{name...}", themeHandler.Serve)
-	visitor.HandleFunc("/static/{path...}", staticHandler.Serve)
+	visitor.Handle("GET /static/", http.StripPrefix("/static", staticHandler))
 	visitor.HandleFunc("GET /favicon.ico", faviconHandler.Serve)
 	visitor.HandleFunc("GET /robots.txt", siteHandler.RenderRobotsTxt)
 	visitor.HandleFunc("GET /sitemap.xml", siteHandler.RenderSitemap)
 	visitor.HandleFunc("GET /{$}", siteHandler.RenderSitePage)
 	visitor.HandleFunc("GET /{slug}", siteHandler.RenderSitePage)
 
-	site := poweredBy(middleware.Language(optionService, bundle)(redirectTrailingSlash(routeRawPath(visitor))))
+	site := poweredBy(middleware.Language(optionService, bundle)(redirectTrailingSlash(visitor)))
 	root := dispatchAdmin(adminApp, site)
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
