@@ -10,13 +10,10 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
-	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -66,10 +63,7 @@ func newCurrentPreviewTestApp(t *testing.T) (*fiber.App, *service.SitePageServic
 	)
 	sps.SetPageThemes(ts)
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
-
-	app := fiber.New(fiber.Config{Views: engine})
+	app := fiber.New()
 
 	ph := NewPreviewHandler(sps, cs)
 	app.Post("/admin/site-pages/preview", ph.RenderSitePagePreview)

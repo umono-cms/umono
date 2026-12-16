@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 	"github.com/umono-cms/themecore"
 	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono"
@@ -23,7 +22,6 @@ import (
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
 	"github.com/umono-cms/umono/internal/theme"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -89,10 +87,7 @@ func newThemesTestAppWithDB(t *testing.T, reg service.ContractRegistry, middlewa
 	)
 	h := NewSettingsHandler(service.NewSettingsService(), nil, nil, nil, ts)
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
-
-	app := fiber.New(fiber.Config{Views: engine})
+	app := fiber.New()
 	for _, middleware := range middlewares {
 		app.Use(middleware)
 	}

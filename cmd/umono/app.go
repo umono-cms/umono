@@ -8,7 +8,6 @@ import (
 	"os"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/config"
@@ -20,7 +19,6 @@ import (
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/theme"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -182,8 +180,9 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		return nil, fmt.Errorf("shell err: %w", err)
 	}
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
+	if err := handler.LoadViews(); err != nil {
+		return nil, fmt.Errorf("views err: %w", err)
+	}
 
 	store, err := config.NewSessionStore()
 	if err != nil {
@@ -193,7 +192,6 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	authHandler := handler.NewAuthHandler(store)
 
 	app := fiber.New(fiber.Config{
-		Views:     engine,
 		BodyLimit: bodyLimit,
 		// Request values such as FormValue point into a buffer that the next
 		// request reuses. Services keep some of them in memory, for example

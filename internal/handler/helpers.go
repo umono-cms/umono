@@ -5,10 +5,12 @@ import (
 	"errors"
 	"html/template"
 	"strings"
+	"sync"
 
 	umono "github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/service"
+	"github.com/umono-cms/umono/internal/view"
 
 	"github.com/gofiber/fiber/v2"
 )
@@ -33,15 +35,38 @@ func viewData(c *fiber.Ctx, data fiber.Map) fiber.Map {
 	return data
 }
 
-func Render(c *fiber.Ctx, view string, data fiber.Map, layouts ...string) error {
-	return c.Render(view, viewData(c, data), layouts...)
+// views are the templates of the admin interface, parsed once.
+var views = sync.OnceValues(func() (*view.Templates, error) {
+	return view.ParseTemplates(umono.Views(), template.FuncMap{"t": view.Translate})
+})
+
+// LoadViews parses the templates of the admin interface, so an error in
+// them stops the start rather than the first page.
+func LoadViews() error {
+	_, err := views()
+	return err
 }
 
-// renderBytes renders view without a layout with the values every view gets
-// and returns the output.
-func renderBytes(c *fiber.Ctx, view string, data fiber.Map) ([]byte, error) {
+// Render renders the view name with the values every view gets and data,
+// wrapped in layouts, and answers with it as HTML.
+func Render(c *fiber.Ctx, name string, data fiber.Map, layouts ...string) error {
+	body, err := renderBytes(c, name, data, layouts...)
+	if err != nil {
+		return err
+	}
+	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
+	return c.Send(body)
+}
+
+// renderBytes renders the view name with the values every view gets and
+// data, wrapped in layouts, and returns the output.
+func renderBytes(c *fiber.Ctx, name string, data fiber.Map, layouts ...string) ([]byte, error) {
+	templates, err := views()
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
-	if err := c.App().Config().Views.Render(&buf, view, viewData(c, data)); err != nil {
+	if err := templates.Render(&buf, name, viewData(c, data), layouts...); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
