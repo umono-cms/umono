@@ -1,0 +1,13 @@
+200 OK
+Cache-Control: no-cache
+Content-Language: en
+Content-Type: text/css
+X-Powered-By: Umono
+
+@font-face {
+  font-family: "Ioveska";
+  src: url("/static/fonts/iosevka/Iosevka-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

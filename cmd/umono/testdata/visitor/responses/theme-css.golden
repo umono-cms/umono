@@ -1,0 +1,8 @@
+200 OK
+Cache-Control: public, max-age=31536000, immutable
+Content-Language: en
+Content-Type: text/css; charset=utf-8
+X-Powered-By: Umono
+
+@font-face{font-family:Body;src:url(fonts/body.woff2) format("woff2")}
+@scope (umono-root){:scope{color:#222;font-family:Body}h1{font-size:2rem}}

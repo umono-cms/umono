@@ -1,0 +1,13 @@
+200 OK
+Content-Language: en
+Content-Type: application/xml; charset=utf-8
+X-Content-Type-Options: nosniff
+X-Powered-By: Umono
+
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://example.com/post</loc>
+    <lastmod>2026-01-02T03:04:05Z</lastmod>
+  </url>
+</urlset>

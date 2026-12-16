@@ -1,0 +1,10 @@
+{{ UMONO_LAYOUT title = "Hello" body = TEXT }}
+
+~ TEXT
+Read [the about page](/about).
+
+{{ IMAGE media = context(media-by-id/visitor) alt = "Uploaded" }}
+
+{{ IMAGE media = { url: "https://cdn.example.net/photo.png", width: 1, height: 1, mime-type: "image/png" } alt = "Other origin" }}
+
+{{ IMAGE media = { url: "http://example.com/self.png", width: 1, height: 1, mime-type: "image/png" } alt = "Own origin" }}

@@ -1,0 +1,22 @@
+404 Not Found
+Cache-Control: no-cache
+Content-Language: en
+Content-Security-Policy: default-src 'none'; script-src 'nonce-NONCE'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page Not Found</title>
+  <link rel="icon" href="/favicon.ico?v=7cc7030168392e2daa872aa83d8eb9d4df2dbc81119dc5175c8815544f319859">
+  <link rel="stylesheet" href="/_umono/umono-shell.css">
+  <link rel="stylesheet" href="/_theme/fallback-0a813ec570eb/theme.css">
+  <script nonce="NONCE" src="/_umono/umono-root.js" defer></script>
+</head>
+<body>
+  <umono-root><h1>Page Not Found</h1><p>The page you&#39;re looking for may have been moved, deleted, or never existed.</p></umono-root>
+</body>
+</html>
