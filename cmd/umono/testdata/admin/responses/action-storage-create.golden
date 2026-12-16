@@ -419,7 +419,7 @@ X-Powered-By: Umono
                     <p class="truncate text-sm font-medium text-purple-200">Bucket</p>
                     
                   </div>
-                  <p class="mt-1 text-xs text-neutral-500">site • https://s3.example.com</p>
+                  <p class="mt-1 text-xs text-neutral-500">site • http://127.0.0.1:1</p>
                 </div>
                 <div class="flex items-center gap-2">
                   <span class="rounded-full border border-neutral-700 bg-neutral-800 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-300">S3-compatible</span>
@@ -522,7 +522,7 @@ X-Powered-By: Umono
             
             <div class="rounded-2xl border px-4 py-3 text-sm border-red-500/20 bg-red-500/10 text-red-200">
               <p class="font-medium">Storage test failed</p>
-              <p class="mt-1 text-xs leading-5 text-red-200/80">Put failed: operation error S3: PutObject, https response error StatusCode: 0, RequestID: , HostID: , request send failed, Put &#34;https://s3.example.com/site/umono-test/UUID?x-id=PutObject&#34;: dial tcp: lookup s3.example.com on 169.254.1.1:53: no such host</p>
+              <p class="mt-1 text-xs leading-5 text-red-200/80">Put failed: operation error S3: PutObject, exceeded maximum number of attempts, 3, https response error StatusCode: 0, RequestID: , HostID: , request send failed, Put &#34;http://127.0.0.1:1/site/umono-test/UUID?x-id=PutObject&#34;: dial tcp 127.0.0.1:1: connect: connection refused</p>
             </div>
             
 
@@ -546,7 +546,7 @@ X-Powered-By: Umono
                   id="storage-endpoint"
                   name="endpoint"
                   type="text"
-                  value="https://s3.example.com"
+                  value="http://127.0.0.1:1"
                   placeholder="https://s3.example.com"
                   class="w-full rounded-xl border border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10 bg-neutral-900/50 px-4 py-3 text-sm text-neutral-200 outline-none transition-all duration-200 focus:ring-4 placeholder:text-neutral-600"
                 >

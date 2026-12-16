@@ -340,8 +340,9 @@ func TestAdminActions(t *testing.T) {
 		htmx("action-context-delete", http.MethodDelete, "/admin/context/2", nil),
 		htmx("action-storage-create-invalid", http.MethodPost, "/admin/settings/storage",
 			url.Values{"name": {""}, "endpoint": {""}, "region": {""}, "bucket": {""}, "access_key": {""}, "secret_key": {""}}),
+		// The endpoint refuses the connection, so the storage test fails the same way without the network.
 		htmx("action-storage-create", http.MethodPost, "/admin/settings/storage",
-			url.Values{"name": {"Bucket"}, "endpoint": {"https://s3.example.com"}, "region": {"us-east-1"}, "bucket": {"site"}, "access_key": {"key"}, "secret_key": {"secret"}}),
+			url.Values{"name": {"Bucket"}, "endpoint": {"http://127.0.0.1:1"}, "region": {"us-east-1"}, "bucket": {"site"}, "access_key": {"key"}, "secret_key": {"secret"}}),
 		htmx("action-option-language-invalid", http.MethodPost, "/admin/options/language",
 			url.Values{"language": {"xx"}}),
 		htmx("action-option-language", http.MethodPost, "/admin/options/language",
