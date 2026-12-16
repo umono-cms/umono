@@ -1,0 +1,23 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<template data-preview><h1>Preview</h1></template>
+
+<ul class="space-y-1">
+  
+  <li>
+    <button
+      type="button"
+      class="w-full text-left rounded-xl border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-neutral-300 hover:bg-amber-500/10 transition-colors cursor-pointer"
+      onclick="selectSourceRange( 2 ,  1 ,  2 ,  15 )"
+    >
+      <span class="font-mono text-amber-300">2:1</span>
+      <span class="font-mono text-neutral-400">unknown-component</span>
+      
+      <span class="mt-1 block">The component <strong>GREETING</strong> is not defined.</span>
+    </button>
+  </li>
+  
+</ul>

@@ -1,0 +1,184 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+
+<div id="context-editor" class="flex-1 flex flex-col min-h-0">
+  <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+    <div class="flex items-center justify-between">
+      
+      <div>
+        <h2 class="text-lg font-semibold text-neutral-200">New context value</h2>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          id="context-submit-button"
+          type="submit"
+          form="context-form"
+          class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+          hx-disabled-elt="#context-key,#context-source,#context-submit-button,#context-delete-button"
+        >
+          <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Create</span>
+          </span>
+          <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+            <span class="h-4 w-4">
+              <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+            </span>
+          </span>
+        </button>
+        
+      </div>
+    </div>
+  </header>
+  <form id="context-form" class="flex-1 flex flex-col overflow-hidden p-6 space-y-4"
+        hx-post="/admin/context"
+        hx-target="#context-editor"
+        hx-swap="outerHTML"
+        hx-indicator="#context-submit-button">
+    <div class="space-y-2">
+      <label class="text-sm font-medium text-neutral-300 ml-1" for="context-key">Key</label>
+      <input
+        class="w-full bg-neutral-900/50 border text-neutral-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-4 transition-all duration-200 placeholder:text-neutral-600 font-mono border-red-500/50 focus:border-red-500 focus:ring-red-500/10"
+        type="text"
+        id="context-key"
+        name="key"
+        value="Bad Key"
+        placeholder="site/menu"
+      >
+      
+      <div class="flex items-center gap-1.5 ml-1 mt-1 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+        </svg>
+        <p class="text-xs font-medium text-red-400">The key must start with site/ and use only lowercase letters, digits, hyphens and /, for example site/menu.</p>
+      </div>
+      
+      <p class="ml-1 text-xs text-neutral-500">Starts with site/, for example site/menu. Use lowercase letters, digits and hyphens, and / between parts.</p>
+      
+    </div>
+    <div class="flex-1 flex flex-col space-y-2 min-h-0">
+      <label class="text-sm font-medium text-neutral-300 ml-1" for="context-source">Value</label>
+      <textarea
+        class="flex-1 w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-lg outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200 placeholder:text-neutral-600 resize-none"
+        style="font-family: 'Ioveska', monospace;"
+        id="context-source"
+        name="source"
+        placeholder="{ text: &#34;Home&#34;, url: &#34;/&#34; }"
+        hx-post="/admin/context/preview"
+        hx-trigger="keyup changed delay:750ms"
+        hx-target="#context-diagnostics"
+        hx-swap="innerHTML"
+        hx-indicator="this"
+        >1</textarea>
+      
+      <div id="context-diagnostics" class="max-h-40 overflow-auto">
+</div>
+    </div>
+  </form>
+</div>
+
+
+<ul id="context-ul" class="space-y-1">
+  
+    <li>
+      <a
+        href="/admin/context/1"
+        class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-neutral-700/30 transition-colors "
+        hx-get="/admin/context/1"
+        hx-target="#context-content"
+        hx-push-url="/admin/context/1"
+      >
+        <span class="w-2 h-2 rounded-full"></span>
+        <span class="text-sm truncate font-mono">site/count</span>
+        <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+        </span>
+      </a>
+    </li>
+  
+    <li>
+      <a
+        href="/admin/context/2"
+        class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-neutral-700/30 transition-colors "
+        hx-get="/admin/context/2"
+        hx-target="#context-content"
+        hx-push-url="/admin/context/2"
+      >
+        <span class="w-2 h-2 rounded-full"></span>
+        <span class="text-sm truncate font-mono">site/name</span>
+        <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+        </span>
+      </a>
+    </li>
+  
+</ul>
+

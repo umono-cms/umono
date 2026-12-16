@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +23,19 @@ type adminRequest struct {
 	name     string // the file of the expected response, responses/<name>.golden
 	method   string
 	path     string
-	form     url.Values // the urlencoded body, if any
-	htmx     bool       // send HX-Request: true
-	signedIn bool       // send the session cookie of the admin
-	cookie   string     // the Cookie header to send instead, if not empty
+	form     url.Values        // the urlencoded body, if any
+	htmx     bool              // send HX-Request: true
+	signedIn bool              // send the session cookie of the admin
+	cookie   string            // the Cookie header to send instead, if not empty
+	header   map[string]string // more request headers
+	file     *adminFile        // a file to send with form as multipart/form-data
+}
+
+// adminFile is a file of a multipart/form-data request of an adminRequest.
+type adminFile struct {
+	field   string // the name of the form field
+	name    string // the file name
+	content []byte
 }
 
 // newAdminApp builds the app with the content of seedContent and returns it
@@ -66,6 +77,10 @@ func rebuildApp(t *testing.T, db *gorm.DB) *umonoApp {
 	return app
 }
 
+// uuids finds UUIDs, such as the IDs of uploaded media and of storages,
+// which are random. checkAdminResponses writes them as UUID.
+var uuids = regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
+
 // adminResponses returns the absolute path of testdata/admin/responses. It
 // is called before the test changes its working directory.
 func adminResponses(t *testing.T) string {
@@ -100,11 +115,37 @@ func checkAdminResponses(t *testing.T, app http.Handler, responses string, ids m
 			}
 
 			var req *http.Request
-			if r.form != nil {
+			switch {
+			case r.file != nil:
+				var body bytes.Buffer
+				mw := multipart.NewWriter(&body)
+				for key, values := range r.form {
+					for _, value := range values {
+						if err := mw.WriteField(key, value); err != nil {
+							t.Fatalf("write the field %s: %v", key, err)
+						}
+					}
+				}
+				part, err := mw.CreateFormFile(r.file.field, r.file.name)
+				if err != nil {
+					t.Fatalf("create the file part: %v", err)
+				}
+				if _, err := part.Write(r.file.content); err != nil {
+					t.Fatalf("write the file part: %v", err)
+				}
+				if err := mw.Close(); err != nil {
+					t.Fatalf("close the multipart body: %v", err)
+				}
+				req = httptest.NewRequest(r.method, path, &body)
+				req.Header.Set("Content-Type", mw.FormDataContentType())
+			case r.form != nil:
 				req = httptest.NewRequest(r.method, path, strings.NewReader(r.form.Encode()))
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-			} else {
+			default:
 				req = httptest.NewRequest(r.method, path, nil)
+			}
+			for key, value := range r.header {
+				req.Header.Set(key, value)
 			}
 			if r.htmx {
 				req.Header.Set("HX-Request", "true")
@@ -116,7 +157,7 @@ func checkAdminResponses(t *testing.T, app http.Handler, responses string, ids m
 				req.Header.Set("Cookie", r.cookie)
 			}
 
-			got := visitorResponse(t, serve(t, app, req))
+			got := uuids.ReplaceAll(visitorResponse(t, serve(t, app, req)), []byte("UUID"))
 			file := filepath.Join(responses, r.name+".golden")
 
 			if *updateVisitor {
@@ -238,5 +279,109 @@ func TestAdminGuards(t *testing.T) {
 	checkAdminResponses(t, trApp, responses, trIDs, []adminRequest{
 		{name: "guard-page-tr", method: http.MethodGet, path: "/admin/settings/general"},
 		{name: "guard-page-htmx-tr", method: http.MethodGet, path: "/admin/settings/general", htmx: true},
+	})
+}
+
+// TestAdminActions pins the answers of the handlers of the admin interface
+// to the requests that change the site, in the order of the list: creating,
+// updating, previewing and deleting pages, globals and site contexts,
+// storages, options, uploading media and the requests these handlers refuse.
+// The files were recorded with Fiber. Moving the handlers to net/http does
+// not change them.
+func TestAdminActions(t *testing.T) {
+	responses := adminResponses(t)
+	upload, err := os.ReadFile(filepath.Join("testdata", "visitor", "upload.png"))
+	if err != nil {
+		t.Fatalf("read upload.png: %v", err)
+	}
+	app, ids := newAdminApp(t, "")
+
+	htmx := func(name, method, path string, form url.Values) adminRequest {
+		return adminRequest{name: name, method: method, path: path, form: form, htmx: true, signedIn: true}
+	}
+	mediaJSON := map[string]string{"X-Umono-Media-Upload": "true"}
+
+	checkAdminResponses(t, app, responses, ids, []adminRequest{
+		htmx("action-page-create", http.MethodPost, "/admin/site-pages",
+			url.Values{"name": {"About"}, "slug": {"about"}, "content": {"# About\n{{ GREETING }}"}, "enabled": {"on"}}),
+		htmx("action-page-create-invalid", http.MethodPost, "/admin/site-pages",
+			url.Values{"name": {"Bad"}, "slug": {"Bad Slug"}, "content": {"x"}}),
+		htmx("action-page-update", http.MethodPut, "/admin/site-pages/3",
+			url.Values{"id": {"3"}, "name": {"About us"}, "slug": {"about-us"}, "title": {"About"}, "content": {"# About us"}, "enabled": {"on"}}),
+		htmx("action-page-preview", http.MethodPost, "/admin/site-pages/preview",
+			url.Values{"id": {"3"}, "content": {"# Preview\n{{ GREETING }}"}}),
+		htmx("action-page-layout-info", http.MethodGet, "/admin/site-pages/layout-info?current=&layout=", nil),
+		htmx("action-page-list", http.MethodGet, "/admin/site-pages/list?offset=0&active=3", nil),
+		htmx("action-page-delete", http.MethodDelete, "/admin/site-pages/3", nil),
+		htmx("action-page-delete-bad-id", http.MethodDelete, "/admin/site-pages/abc", nil),
+		htmx("action-not-found-preview", http.MethodPost, "/admin/not-found-page/preview",
+			url.Values{"content": {"# Missing"}}),
+		htmx("action-not-found-save", http.MethodPost, "/admin/options/not-found-page-option",
+			url.Values{"title": {"Missing"}, "content": {"# Missing"}}),
+		htmx("action-component-create", http.MethodPost, "/admin/components",
+			url.Values{"name": {"FOOTER"}, "content": {"Footer"}}),
+		htmx("action-component-create-invalid", http.MethodPost, "/admin/components",
+			url.Values{"name": {"bad name"}, "content": {"x"}}),
+		htmx("action-component-update", http.MethodPut, "/admin/components/2",
+			url.Values{"id": {"2"}, "name": {"FOOTER"}, "content": {"Footer 2"}}),
+		htmx("action-component-preview", http.MethodPost, "/admin/components/preview",
+			url.Values{"name": {"FOOTER"}, "content": {"**Footer**"}}),
+		htmx("action-component-list", http.MethodGet, "/admin/components/list?offset=0&active=2", nil),
+		htmx("action-component-delete", http.MethodDelete, "/admin/components/2", nil),
+		htmx("action-component-delete-bad-id", http.MethodDelete, "/admin/components/abc", nil),
+		htmx("action-context-create", http.MethodPost, "/admin/context",
+			url.Values{"key": {"site/name"}, "source": {`"Umono"`}}),
+		htmx("action-context-create-invalid", http.MethodPost, "/admin/context",
+			url.Values{"key": {"Bad Key"}, "source": {"1"}}),
+		htmx("action-context-preview", http.MethodPost, "/admin/context/preview",
+			url.Values{"key": {"site/name"}, "source": {`"Umono CMS"`}}),
+		htmx("action-context-update", http.MethodPut, "/admin/context/2",
+			url.Values{"key": {"site/name"}, "source": {`"Umono CMS"`}}),
+		htmx("action-context-delete", http.MethodDelete, "/admin/context/2", nil),
+		htmx("action-storage-create-invalid", http.MethodPost, "/admin/settings/storage",
+			url.Values{"name": {""}, "endpoint": {""}, "region": {""}, "bucket": {""}, "access_key": {""}, "secret_key": {""}}),
+		htmx("action-storage-create", http.MethodPost, "/admin/settings/storage",
+			url.Values{"name": {"Bucket"}, "endpoint": {"https://s3.example.com"}, "region": {"us-east-1"}, "bucket": {"site"}, "access_key": {"key"}, "secret_key": {"secret"}}),
+		htmx("action-option-language-invalid", http.MethodPost, "/admin/options/language",
+			url.Values{"language": {"xx"}}),
+		htmx("action-option-language", http.MethodPost, "/admin/options/language",
+			url.Values{"language": {"en"}}),
+		htmx("action-option-robots-txt", http.MethodPost, "/admin/options/robots-txt",
+			url.Values{"content": {"User-agent: *\nDisallow: /admin"}}),
+		htmx("action-option-site-url", http.MethodPost, "/admin/options/site-url",
+			url.Values{"site_url": {"https://example.org"}}),
+		htmx("action-option-site-url-invalid", http.MethodPost, "/admin/options/site-url",
+			url.Values{"site_url": {"not a url"}}),
+		htmx("action-option-upload-limit", http.MethodPost, "/admin/options/local-storage-image-upload-limit",
+			url.Values{"limit_mb": {"5"}}),
+		htmx("action-option-upload-limit-invalid", http.MethodPost, "/admin/options/local-storage-image-upload-limit",
+			url.Values{"limit_mb": {"abc"}}),
+		htmx("action-job-retry-missing", http.MethodPost, "/admin/system/jobs/999/retry", nil),
+		htmx("action-job-retry-bad-id", http.MethodPost, "/admin/system/jobs/abc/retry", nil),
+		htmx("action-theme-activate-unknown", http.MethodPost, "/admin/settings/themes/activate",
+			url.Values{"path": {"acme/missing/0.1.0"}}),
+		htmx("action-theme-pages-bad-contract", http.MethodGet, "/admin/settings/themes/pages?contract=bad", nil),
+		htmx("action-media-alias", http.MethodPut, "/admin/media/:id/alias",
+			url.Values{"alias": {"seed-alias"}}),
+		htmx("action-media-list", http.MethodGet, "/admin/media/list?offset=0&active=seed-media", nil),
+		htmx("action-media-upload-no-file", http.MethodPost, "/admin/media", url.Values{"alias": {"x"}}),
+		{name: "action-media-upload-no-file-json", method: http.MethodPost, path: "/admin/media",
+			form: url.Values{"alias": {"x"}}, htmx: true, signedIn: true, header: mediaJSON},
+		{name: "action-media-upload-bad-storage-json", method: http.MethodPost, path: "/admin/media",
+			form: url.Values{"storage_id": {"missing"}}, htmx: true, signedIn: true, header: mediaJSON},
+		{name: "action-media-upload", method: http.MethodPost, path: "/admin/media",
+			form: url.Values{"alias": {"photo"}}, file: &adminFile{field: "file", name: "photo.png", content: upload},
+			htmx: true, signedIn: true},
+		htmx("action-media-presign-local", http.MethodPost, "/admin/media/presign",
+			url.Values{"storage_id": {"local"}, "original_name": {"a.png"}, "mime_type": {"image/png"}, "size": {"10"}, "hash": {"abc"}}),
+		htmx("action-media-complete-unknown", http.MethodPost, "/admin/media/complete",
+			url.Values{"token": {"missing"}}),
+		htmx("action-media-confirm-unknown", http.MethodPost, "/admin/media/confirm",
+			url.Values{"token": {"missing"}}),
+		htmx("action-media-cancel-unknown", http.MethodPost, "/admin/media/cancel",
+			url.Values{"token": {"missing"}}),
+		htmx("action-media-delete", http.MethodDelete, "/admin/media/:id", nil),
+		htmx("action-media-delete-missing", http.MethodDelete, "/admin/media/missing", nil),
+		htmx("action-storage-delete-missing", http.MethodDelete, "/admin/settings/storage/missing", nil),
 	})
 }

@@ -1,0 +1,10 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+Hx-Trigger: localStorageImageUploadLimitSaved
+X-Powered-By: Umono
+
+<div class="rounded-2xl border px-4 py-3 text-sm border-emerald-500/20 bg-emerald-500/10 text-emerald-100">
+  <p class="font-medium">Upload limit saved</p>
+  <p class="mt-1 text-xs leading-5 text-emerald-100/80">New local uploads will use this limit.</p>
+</div>
