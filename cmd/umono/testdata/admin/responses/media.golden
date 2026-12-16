@@ -1,0 +1,228 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Umono Admin</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=dev">
+  <link rel="stylesheet" href="/static/css/editor-font.css?v=dev">
+  <script src="/static/js/htmx.min.js?v=dev"></script>
+  <script src="/static/js/admin.js?v=dev"></script>
+</head>
+<body class="bg-neutral-900 text-neutral-200">
+  <div class="min-h-screen bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
+  <div class="flex h-screen overflow-hidden">
+    <aside class="w-80 bg-neutral-800/40 backdrop-blur-xl border-r border-neutral-700/50 flex flex-col">
+      <div class="p-6 border-b border-neutral-700/50 flex items-center justify-between group">
+        <h1 class="text-2xl font-bold bg-gradient-to-br from-purple-400 to-indigo-300 bg-clip-text text-transparent tracking-tight">
+          Media
+        </h1>
+        <a
+          href="/admin"
+          class="group p-2 rounded-xl text-neutral-200 hover:text-neutral-100 hover:bg-neutral-500/10 transition-all duration-300 cursor-pointer"
+          hx-get="/admin"
+          hx-target="body"
+          hx-push-url="true"
+          hx-swap="outerHTML"
+        >
+          <span class="relative h-5 w-5 block">
+            <svg xmlns="http://www.w3.org/2000/svg"
+              class="h-5 w-5 transition-transform duration-500 [.htmx-request_&]:invisible"
+              fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span class="absolute inset-0 invisible [.htmx-request_&]:visible">
+              <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+            </span>
+          </span>
+        </a>
+      </div>
+      <div id="media-sidebar" class="flex flex-1 min-h-0 flex-col">
+  <div class="p-4 border-b border-neutral-700/50 space-y-3">
+    <a
+      href="/admin/media/new"
+      class="group relative w-full inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+      hx-get="/admin/media/new"
+      hx-target="#media-content"
+      hx-push-url="/admin/media/new"
+      hx-swap="outerHTML"
+    >
+      <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>New media</span>
+      </span>
+      <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible">
+        <span class="h-4 w-4">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+        </span>
+      </span>
+    </a>
+  </div>
+  <div class="flex-1 overflow-y-auto p-4 space-y-2">
+    
+      <a
+  href="/admin/media/seed-media"
+  class="group relative flex items-center gap-3 rounded-2xl border px-3 py-3 transition-all duration-200 cursor-pointer bg-neutral-900/40 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-800/40"
+  hx-get="/admin/media/seed-media"
+  hx-target="#media-content"
+  hx-push-url="/admin/media/seed-media"
+  hx-swap="outerHTML"
+>
+  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950/50">
+    <img src="/uploads/seed-media.png" alt="seed.png" class="h-full w-full object-cover">
+  </div>
+  <div class="min-w-0 flex-1">
+    <p class="truncate text-sm font-medium text-neutral-200">seed.png</p>
+    <p class="truncate text-xs text-neutral-500">image/png</p>
+  </div>
+  <span class="hidden [.htmx-request_&]:inline-flex h-5 w-5 text-white ml-auto shrink-0">
+    <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+  </span>
+</a>
+
+    
+    
+  </div>
+</div>
+
+    </aside>
+    <main id="media-content" class="flex flex-1 min-h-0 bg-neutral-900">
+      <div id="media-content" class="flex-1 flex flex-col overflow-hidden">
+  <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-semibold text-neutral-200">Library</h2>
+        <p class="text-sm text-neutral-500">Browse uploaded assets and open a file for details.</p>
+      </div>
+    </div>
+  </header>
+  <div class="flex-1 overflow-y-auto p-6">
+    
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      
+        <a
+  href="/admin/media/seed-media"
+  class="group relative overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40 transition-all duration-200 hover:border-neutral-700 hover:bg-neutral-800/40"
+  hx-get="/admin/media/seed-media"
+  hx-target="#media-content"
+  hx-push-url="/admin/media/seed-media"
+  hx-swap="outerHTML"
+>
+  <div class="aspect-[4/3] overflow-hidden bg-neutral-950/60">
+    <img src="/uploads/seed-media.png" alt="seed.png" class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]">
+  </div>
+  <div class="flex items-center gap-3 px-4 py-4">
+    <div class="min-w-0 flex-1 space-y-1">
+    <p class="truncate text-sm font-medium text-neutral-200">seed.png</p>
+    <p class="truncate text-xs text-neutral-500">seed.png</p>
+    </div>
+    <span class="hidden [.htmx-request_&]:inline-flex h-5 w-5 text-white shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </div>
+</a>
+      
+      
+    </div>
+    
+  </div>
+</div>
+
+
+    </main>
+  </div>
+</div>
+
+</body>
+</html>
