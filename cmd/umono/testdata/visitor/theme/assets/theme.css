@@ -1,0 +1,2 @@
+@font-face{font-family:Body;src:url(fonts/body.woff2) format("woff2")}
+@scope (umono-root){:scope{color:#222;font-family:Body}h1{font-size:2rem}}

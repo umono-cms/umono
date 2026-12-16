@@ -1,0 +1,23 @@
+200 OK
+Cache-Control: no-cache
+Content-Language: en
+Content-Security-Policy: default-src 'none'; script-src 'nonce-NONCE'; style-src 'self'; img-src 'self' https://cdn.example.net; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+Content-Type: text/html; charset=utf-8
+Etag: W/"fee951f0f56bba8d6a5829efa1367c647fdbe05c0532220cd3d71471978a0fdc"
+X-Powered-By: Umono
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Post</title>
+  <link rel="icon" href="/favicon.ico?v=7cc7030168392e2daa872aa83d8eb9d4df2dbc81119dc5175c8815544f319859">
+  <link rel="stylesheet" href="/_umono/umono-shell.css">
+  <link rel="stylesheet" href="/_theme/26c21ad368c4/theme.css">
+  <script nonce="NONCE" src="/_umono/umono-root.js" defer></script>
+</head>
+<body>
+  <umono-root class="layout-post"><h1>Hello</h1><p>Read <a href="/about">the about page</a>.</p><picture><source type="image/png" srcset="/uploads/visitor.png 640w" sizes="100vw"><img src="/uploads/visitor.png" alt="Uploaded" width="640" height="480"></picture><picture><img src="https://cdn.example.net/photo.png" alt="Other origin" width="1" height="1"></picture><picture><img src="http://example.com/self.png" alt="Own origin" width="1" height="1"></picture></umono-root>
+</body>
+</html>
