@@ -32,12 +32,12 @@ func (s *mutableFaviconSource) Current() (service.Favicon, bool) {
 	return s.favicon, s.ok
 }
 
-func newFaviconTestApp(t *testing.T, source FaviconSource) *fiber.App {
+func newFaviconTestApp(t *testing.T, source FaviconSource) *http.ServeMux {
 	t.Helper()
 
-	app := fiber.New()
-	app.Get("/favicon.ico", NewFaviconHandler(source).Serve)
-	return app
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /favicon.ico", NewFaviconHandler(source).Serve)
+	return mux
 }
 
 func TestFaviconServesTheFavicon(t *testing.T) {
@@ -68,10 +68,7 @@ func TestFaviconServesTheFavicon(t *testing.T) {
 			app := newFaviconTestApp(t, stubFaviconSource{favicon: tc.favicon, ok: true})
 
 			req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
-			resp, err := app.Test(req, -1)
-			if err != nil {
-				t.Fatalf("request: %v", err)
-			}
+			resp := serve(app, req)
 			defer resp.Body.Close()
 
 			if resp.StatusCode != http.StatusOK {
@@ -115,10 +112,7 @@ func TestFaviconIgnoresTheVersionQuery(t *testing.T) {
 	app := newFaviconTestApp(t, stubFaviconSource{favicon: favicon, ok: true})
 
 	req := httptest.NewRequest(http.MethodGet, "/favicon.ico?v=anything", nil)
-	resp, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	resp := serve(app, req)
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
@@ -167,10 +161,7 @@ func TestFaviconAnswersAMatchingETagWithNotModified(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
 			req.Header.Set("If-None-Match", tc.ifNoneMatch)
 
-			resp, err := app.Test(req, -1)
-			if err != nil {
-				t.Fatalf("request: %v", err)
-			}
+			resp := serve(app, req)
 			defer resp.Body.Close()
 
 			if resp.StatusCode != tc.wantStatus {
@@ -192,10 +183,7 @@ func TestFaviconWithoutAFaviconIsNotFound(t *testing.T) {
 	app := newFaviconTestApp(t, stubFaviconSource{})
 
 	req := httptest.NewRequest(http.MethodGet, "/favicon.ico", nil)
-	resp, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("request: %v", err)
-	}
+	resp := serve(app, req)
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusNotFound {

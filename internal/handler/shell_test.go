@@ -6,11 +6,9 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
-
-	"github.com/gofiber/fiber/v2"
 )
 
-func newShellTestApp(t *testing.T) *fiber.App {
+func newShellTestApp(t *testing.T) *http.ServeMux {
 	t.Helper()
 
 	h, err := NewShellHandler(fstest.MapFS{
@@ -21,9 +19,9 @@ func newShellTestApp(t *testing.T) *fiber.App {
 		t.Fatalf("expected NewShellHandler to succeed, got %v", err)
 	}
 
-	app := fiber.New()
-	app.Get("/_umono/:file", h.Serve)
-	return app
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_umono/{file}", h.Serve)
+	return mux
 }
 
 func TestShellServesFiles(t *testing.T) {
@@ -60,10 +58,7 @@ func TestShellServesFiles(t *testing.T) {
 
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodGet, tc.path, nil)
-		resp, err := app.Test(req)
-		if err != nil {
-			t.Fatalf("request %s: %v", tc.path, err)
-		}
+		resp := serve(app, req)
 
 		if resp.StatusCode != tc.wantStatus {
 			t.Fatalf("path %s: got status %d, want %d", tc.path, resp.StatusCode, tc.wantStatus)
@@ -101,10 +96,7 @@ func TestShellAnswersNotModified(t *testing.T) {
 	app := newShellTestApp(t)
 
 	req := httptest.NewRequest(http.MethodGet, "/_umono/umono-shell.css", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := serve(app, req)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.StatusCode)
 	}
@@ -115,10 +107,7 @@ func TestShellAnswersNotModified(t *testing.T) {
 	}
 
 	jsReq := httptest.NewRequest(http.MethodGet, "/_umono/umono-root.js", nil)
-	jsResp, err := app.Test(jsReq)
-	if err != nil {
-		t.Fatal(err)
-	}
+	jsResp := serve(app, jsReq)
 	if jsResp.StatusCode != http.StatusOK {
 		t.Fatalf("expected js status 200, got %d", jsResp.StatusCode)
 	}
@@ -144,10 +133,7 @@ func TestShellAnswersNotModified(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/_umono/umono-shell.css", nil)
 			req.Header.Set("If-None-Match", tc.ifNoneMatch)
 
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatal(err)
-			}
+			resp := serve(app, req)
 			if resp.StatusCode != tc.wantStatus {
 				t.Fatalf("got status %d, want %d", resp.StatusCode, tc.wantStatus)
 			}

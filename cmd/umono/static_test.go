@@ -26,10 +26,7 @@ func TestStaticCacheControl(t *testing.T) {
 			t.Cleanup(func() { umono.Version = old })
 
 			app, _ := newTestApp(t)
-			res, err := app.Test(httptest.NewRequest(http.MethodGet, "/static/js/admin.js?v="+tc.version, nil), -1)
-			if err != nil {
-				t.Fatalf("test: %v", err)
-			}
+			res := serve(t, app, httptest.NewRequest(http.MethodGet, "/static/js/admin.js?v="+tc.version, nil))
 			if res.StatusCode != http.StatusOK {
 				t.Fatalf("status = %d", res.StatusCode)
 			}

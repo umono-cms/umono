@@ -9,12 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/compono"
 	"github.com/umono-cms/umono/internal/models"
 )
 
-func sendForm(t *testing.T, app *fiber.App, method, path, cookie string, form url.Values) (*http.Response, string) {
+func sendForm(t *testing.T, app http.Handler, method, path, cookie string, form url.Values) (*http.Response, string) {
 	t.Helper()
 
 	var requestBody io.Reader
@@ -27,10 +26,7 @@ func sendForm(t *testing.T, app *fiber.App, method, path, cookie string, form ur
 	req.Header.Set("Cookie", cookie)
 	req.Header.Set("HX-Request", "true")
 
-	res, err := app.Test(req, -1)
-	if err != nil {
-		t.Fatalf("%s %s: test: %v", method, path, err)
-	}
+	res := serve(t, app, req)
 
 	body, err := io.ReadAll(res.Body)
 	if err != nil {

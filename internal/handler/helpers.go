@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	umono "github.com/umono-cms/umono"
+	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/service"
 
 	"github.com/gofiber/fiber/v2"
@@ -47,7 +48,13 @@ func renderBytes(c *fiber.Ctx, view string, data fiber.Map) ([]byte, error) {
 }
 
 func localizedNotFoundDefaults(c *fiber.Ctx) (string, string) {
-	translator, _ := c.Locals("I18n").(interface{ T(string) string })
+	translator, _ := c.Locals("I18n").(*i18n.Translator)
+	return notFoundDefaults(translator)
+}
+
+// notFoundDefaults returns the default title and content of the 404 page in
+// the language of translator, in English when translator is nil.
+func notFoundDefaults(translator *i18n.Translator) (string, string) {
 	if translator == nil {
 		return "Page Not Found", "# Page Not Found\nThe page you're looking for may have been moved, deleted, or never existed."
 	}

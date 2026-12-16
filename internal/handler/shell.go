@@ -4,10 +4,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io/fs"
+	"net/http"
 	"strconv"
 	"strings"
-
-	"github.com/gofiber/fiber/v2"
 )
 
 // shellFile is a file of the shell with its content type and ETag.
@@ -50,21 +49,23 @@ func NewShellHandler(fsys fs.FS) (*shellHandler, error) {
 	return &shellHandler{files: files}, nil
 }
 
-func (h *shellHandler) Serve(c *fiber.Ctx) error {
-	file, ok := h.files[c.Params("file")]
+func (h *shellHandler) Serve(w http.ResponseWriter, r *http.Request) {
+	file, ok := h.files[r.PathValue("file")]
 	if !ok {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 
-	c.Set("Content-Type", file.contentType)
-	c.Set("Cache-Control", "no-cache")
-	c.Set("ETag", file.etag)
+	w.Header().Set("Content-Type", file.contentType)
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", file.etag)
 
-	if etagMatches(c.Get("If-None-Match"), file.etag) {
-		return c.SendStatus(fiber.StatusNotModified)
+	if etagMatches(r.Header.Get("If-None-Match"), file.etag) {
+		SendStatus(w, http.StatusNotModified)
+		return
 	}
 
-	return c.Send(file.body)
+	send(w, http.StatusOK, file.body)
 }
 
 // etagMatches reports whether the If-None-Match header matches etag with the

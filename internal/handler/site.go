@@ -1,51 +1,61 @@
 package handler
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"html/template"
+	"net/http"
 	"strconv"
 
-	"github.com/gofiber/fiber/v2"
+	umono "github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/csp"
+	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/service"
 )
+
+// pageTemplate is the shell of every page a visitor gets.
+var pageTemplate = template.Must(template.ParseFS(umono.Views(), "layouts/page.html"))
 
 type siteHandler struct {
 	sitePageService *service.SitePageService
 	optionService   *service.OptionService
+	favicons        FaviconSource
 	themeRelease    string
 }
 
-func NewSiteHandler(sps *service.SitePageService, os *service.OptionService, themeRelease string) *siteHandler {
+func NewSiteHandler(sps *service.SitePageService, os *service.OptionService, favicons FaviconSource, themeRelease string) *siteHandler {
 	return &siteHandler{
 		sitePageService: sps,
 		optionService:   os,
+		favicons:        favicons,
 		themeRelease:    themeRelease,
 	}
 }
 
-func (h *siteHandler) RenderRobotsTxt(c *fiber.Ctx) error {
-	c.Set("Content-Type", "text/plain; charset=utf-8")
-	c.Set("X-Content-Type-Options", "nosniff")
-	return c.SendString(h.optionService.GetRobotsTxt())
+func (h *siteHandler) RenderRobotsTxt(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	send(w, http.StatusOK, []byte(h.optionService.GetRobotsTxt()))
 }
 
 // RenderSitemap serves /sitemap.xml. It is 404 while the site address is not
 // set.
-func (h *siteHandler) RenderSitemap(c *fiber.Ctx) error {
+func (h *siteHandler) RenderSitemap(w http.ResponseWriter, r *http.Request) {
 	siteURL := h.optionService.GetSiteURL()
 	if siteURL == "" {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return
 	}
 	body, err := h.sitePageService.Sitemap(siteURL)
 	if err != nil {
-		return err
+		SendStatus(w, http.StatusInternalServerError)
+		return
 	}
-	c.Set("Content-Type", "application/xml; charset=utf-8")
-	c.Set("X-Content-Type-Options", "nosniff")
-	return c.Send(body)
+	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	send(w, http.StatusOK, body)
 }
 
 // RenderSitePage renders a page, or the 404 page, for a visitor, with its
@@ -54,24 +64,29 @@ func (h *siteHandler) RenderSitemap(c *fiber.Ctx) error {
 // with each request. A matching If-None-Match gets a 304 without a
 // Content-Security-Policy, so the browser keeps the CSP whose nonce matches
 // its copy.
-func (h *siteHandler) RenderSitePage(c *fiber.Ctx) error {
-	ctx := c.UserContext()
+func (h *siteHandler) RenderSitePage(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	translator := i18n.FromContext(ctx)
+
+	status := http.StatusOK
 
 	found := true
-	page, err := h.sitePageService.GetRenderedBySlug(ctx, c.Params("slug"))
+	page, err := h.sitePageService.GetRenderedBySlug(ctx, r.PathValue("slug"))
 	if err != nil {
 		if errors.Is(err, service.ErrSitePageNotFound) {
-			defaultTitle, defaultContent := localizedNotFoundDefaults(c)
+			defaultTitle, defaultContent := notFoundDefaults(translator)
 			page, err = h.sitePageService.GetNotFoundPage(ctx, defaultTitle, defaultContent)
 			if err != nil {
 				// TODO: handle other errors
-				return c.SendStatus(fiber.StatusInternalServerError)
+				SendStatus(w, http.StatusInternalServerError)
+				return
 			}
-			c.Status(fiber.StatusNotFound)
+			status = http.StatusNotFound
 			found = false
 		} else {
 			// TODO: handle other errors
-			return c.SendStatus(fiber.StatusInternalServerError)
+			SendStatus(w, http.StatusInternalServerError)
+			return
 		}
 	}
 
@@ -80,38 +95,68 @@ func (h *siteHandler) RenderSitePage(c *fiber.Ctx) error {
 		release = h.themeRelease
 	}
 
-	data := fiber.Map{
+	data := map[string]any{
 		"Title":        page.Name,
 		"Content":      template.HTML(page.Content),
 		"ThemeRelease": release,
 		"Nonce":        "",
+		"Lang":         "",
+		"Dir":          "",
+		"FaviconHref":  faviconHref(h.favicons),
 	}
-	c.Set("Cache-Control", "no-cache")
+	if translator != nil {
+		data["Lang"] = translator.Lang()
+		data["Dir"] = translator.Dir()
+	}
+	w.Header().Set("Cache-Control", "no-cache")
 
 	if found {
-		withoutNonce, err := renderBytes(c, "layouts/page", data)
+		withoutNonce, err := renderPage(data)
 		if err != nil {
-			return c.SendStatus(fiber.StatusInternalServerError)
+			SendStatus(w, http.StatusInternalServerError)
+			return
 		}
 		sum := sha256.Sum256(withoutNonce)
 		etag := "W/" + strconv.Quote(hex.EncodeToString(sum[:]))
-		c.Set("ETag", etag)
-		if etagMatches(c.Get("If-None-Match"), etag) {
-			return c.SendStatus(fiber.StatusNotModified)
+		w.Header().Set("ETag", etag)
+		if etagMatches(r.Header.Get("If-None-Match"), etag) {
+			SendStatus(w, http.StatusNotModified)
+			return
 		}
 	}
 
 	nonce, err := csp.Nonce()
 	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
+		SendStatus(w, http.StatusInternalServerError)
+		return
 	}
-	c.Set("Content-Security-Policy", csp.Header(nonce, csp.ImageOrigins(page.ImageURLs, c.BaseURL())))
+	w.Header().Set("Content-Security-Policy", csp.Header(nonce, csp.ImageOrigins(page.ImageURLs, baseURL(r))))
 
 	data["Nonce"] = nonce
-	body, err := renderBytes(c, "layouts/page", data)
+	body, err := renderPage(data)
 	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
+		SendStatus(w, http.StatusInternalServerError)
+		return
 	}
-	c.Set("Content-Type", "text/html; charset=utf-8")
-	return c.Send(body)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	send(w, status, body)
+}
+
+// renderPage renders the shell of a page with data.
+func renderPage(data map[string]any) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := pageTemplate.Execute(&buf, data); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// baseURL returns the scheme and the host the request was sent to. The
+// X-Forwarded-Proto and X-Forwarded-Host headers are not read.
+func baseURL(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host
 }

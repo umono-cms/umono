@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
@@ -15,7 +14,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func newSitemapTestApp(t *testing.T) (*fiber.App, *gorm.DB, *service.OptionService) {
+func newSitemapTestApp(t *testing.T) (*http.ServeMux, *gorm.DB, *service.OptionService) {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -28,12 +27,12 @@ func newSitemapTestApp(t *testing.T) (*fiber.App, *gorm.DB, *service.OptionServi
 
 	optionRepo := repository.NewOptionRepository(db)
 	optionService := service.NewOptionService(optionRepo, nil)
-	h := NewSiteHandler(service.NewSitePageService(repository.NewSitePageRepository(db), optionRepo, nil), optionService, "")
+	h := NewSiteHandler(service.NewSitePageService(repository.NewSitePageRepository(db), optionRepo, nil), optionService, stubFaviconSource{}, "")
 
-	app := fiber.New()
-	app.Get("/sitemap.xml", h.RenderSitemap)
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /sitemap.xml", h.RenderSitemap)
 
-	return app, db, optionService
+	return mux, db, optionService
 }
 
 func TestSitemapNotFoundWithoutSiteURL(t *testing.T) {
@@ -44,10 +43,7 @@ func TestSitemapNotFoundWithoutSiteURL(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serve(app, req)
 
 	if got, want := resp.StatusCode, http.StatusNotFound; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
@@ -65,10 +61,7 @@ func TestSitemapServesXML(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serve(app, req)
 
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)

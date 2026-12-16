@@ -20,6 +20,7 @@ require (
 	github.com/umono-cms/crypto v0.1.0
 	github.com/umono-cms/themecore v0.3.0
 	github.com/umono-cms/trust v0.1.0
+	github.com/valyala/fasthttp v1.70.0
 	golang.org/x/crypto v0.60.0
 	golang.org/x/image v0.45.0
 	golang.org/x/net v0.64.0
@@ -61,7 +62,6 @@ require (
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/tdewolff/parse/v2 v2.8.16 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
-	github.com/valyala/fasthttp v1.70.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	modernc.org/libc v1.80.1 // indirect
