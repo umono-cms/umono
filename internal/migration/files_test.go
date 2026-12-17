@@ -32,6 +32,7 @@ var forbiddenImports = []string{
 	"io/ioutil",     // It reaches the file system, and a migration changes only the database.
 	"path/filepath", // It reaches the file system, and a migration changes only the database.
 	"syscall",       // It reaches the file system, and a migration changes only the database.
+	"embed",         // A file embedded with //go:embed does not enter the hash of the migration.
 }
 
 // allowedImports are the packages outside the standard library that a
@@ -377,6 +378,7 @@ func TestCheckMigrationFilesRejectsImports(t *testing.T) {
 		{"v0.1.0_7-io-ioutil.go", "io/ioutil", "which a migration file may not import"},
 		{"v0.1.0_8-path-filepath.go", "path/filepath", "which a migration file may not import"},
 		{"v0.1.0_9-syscall.go", "syscall", "which a migration file may not import"},
+		{"v0.1.0_12-embed.go", "embed", "which a migration file may not import"},
 		{"v0.1.0_10-gorm.go", "gorm.io/gorm", "which is not in the standard library"},
 		{"v0.1.0_11-umono.go", "github.com/umono-cms/umono/internal/models", "which is not in the standard library"},
 	}
