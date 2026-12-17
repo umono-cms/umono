@@ -27,7 +27,9 @@ jobs:
 
   # Umono uses no pre-release tags: the names and the order of the migrations
   # come from the version of the release. A tag that is not vMAJOR.MINOR.PATCH
-  # opens no release. It runs with read access only.
+  # opens no release. Nor does a tag vX.Y.Z whose umono.json has a version
+  # other than X.Y.Z: the version is committed before the tag. It runs with
+  # read access only.
   tag:
     runs-on: ubuntu-latest
     steps:
@@ -41,6 +43,10 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: go run ./internal/release/tagcheck "$TAG"
+      - name: Check the version of umono.json against the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: go run ./internal/release/versioncheck "$TAG" umono.json
 
   # A patch release keeps the Theme API range of the previous tag of its
   # minor. The check reads the umono.json committed at the tags, so it needs
