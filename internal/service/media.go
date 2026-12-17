@@ -1036,6 +1036,10 @@ func (s *MediaService) writePendingUpload(pending PendingUpload) error {
 }
 
 func (s *MediaService) loadPendingUpload(token string) (PendingUpload, error) {
+	if !validPendingToken(token) {
+		return PendingUpload{}, ErrPendingUploadMissing
+	}
+
 	data, err := os.ReadFile(s.pendingPath(token))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -1053,6 +1057,10 @@ func (s *MediaService) loadPendingUpload(token string) (PendingUpload, error) {
 }
 
 func (s *MediaService) deletePendingUpload(token string) error {
+	if !validPendingToken(token) {
+		return ErrPendingUploadMissing
+	}
+
 	err := os.Remove(s.pendingPath(token))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -1062,4 +1070,11 @@ func (s *MediaService) deletePendingUpload(token string) error {
 
 func (s *MediaService) pendingPath(token string) string {
 	return filepath.Join(s.pendingDir, token+".json")
+}
+
+// validPendingToken reports whether token is a UUID in the canonical form
+// savePendingUpload writes. Any other value never names a pending upload.
+func validPendingToken(token string) bool {
+	parsed, err := uuid.Parse(token)
+	return err == nil && parsed.String() == token
 }
