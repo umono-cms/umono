@@ -40,6 +40,29 @@ func registerReplacing(name, replaces string, up func(tx *sql.Tx) error) {
 	add(name, replaces, up)
 }
 
+// Replacements returns the migrations of Umono that replace another: the name
+// of each such migration mapped to the name of the migration it replaces. The
+// release check uses it to see that every replaced migration was published.
+// The map is empty, not nil, when no migration replaces another.
+func Replacements() map[string]string {
+	return replacementsOf(registered)
+}
+
+// replacementsOf returns the migrations of the list that replace another: the
+// name of each such migration mapped to the name of the migration it replaces.
+// The map is empty, not nil, when no migration replaces another.
+func replacementsOf(list []migration) map[string]string {
+	replacements := make(map[string]string, len(list))
+	for _, m := range list {
+		if m.replaces == "" {
+			continue
+		}
+		replacements[m.name] = m.replaces
+	}
+
+	return replacements
+}
+
 // add appends the migration to registered. It takes the file of the migration
 // from the caller of its caller.
 func add(name, replaces string, up func(tx *sql.Tx) error) {

@@ -3,6 +3,7 @@ package migration
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -163,6 +164,31 @@ func TestCheckListAccepts(t *testing.T) {
 
 	if err := checkList(list); err != nil {
 		t.Fatalf("checkList: got error %v, want no error", err)
+	}
+}
+
+// TestReplacementsOf checks that replacementsOf returns the migrations that
+// replace another, mapped to the name of the migration they replace, and that
+// it returns an empty map when no migration replaces another.
+func TestReplacementsOf(t *testing.T) {
+	list := []migration{
+		m("v0.11.0/0-a", ""),
+		m("v0.11.0/1-b", ""),
+		m("v0.12.0/0-c", "v0.11.0/1-b"),
+	}
+
+	want := map[string]string{"v0.12.0/0-c": "v0.11.0/1-b"}
+
+	if got := replacementsOf(list); !reflect.DeepEqual(got, want) {
+		t.Fatalf("replacementsOf: got %v, want %v", got, want)
+	}
+
+	empty := replacementsOf(nil)
+	if empty == nil {
+		t.Fatalf("replacementsOf(nil): got nil, want an empty map")
+	}
+	if len(empty) != 0 {
+		t.Fatalf("replacementsOf(nil): got %v, want an empty map", empty)
 	}
 }
 
