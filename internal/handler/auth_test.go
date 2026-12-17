@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/session"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -17,8 +16,7 @@ func TestLoginRegeneratesSessionID(t *testing.T) {
 
 	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
-	app := fiber.New()
-	app.Post("/login", auth.Login)
+	app := Func(auth.Login)
 
 	oldCookie := seedSession(t, store)
 	oldID := oldCookie.Value
@@ -27,10 +25,7 @@ func TestLoginRegeneratesSessionID(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.AddCookie(oldCookie)
 
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := serveHandler(app, req)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.StatusCode)
 	}
@@ -68,17 +63,13 @@ func TestLoginRejectsUnusableCredentialHashes(t *testing.T) {
 
 			store := session.NewMemoryStore(false)
 			auth := NewAuthHandler(store)
-			app := fiber.New()
-			app.Post("/login", auth.Login)
+			app := Func(auth.Login)
 
 			body := "username=" + tc.username + "&password=" + tc.password
 			req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(body))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
-			resp, err := app.Test(req)
-			if err != nil {
-				t.Fatal(err)
-			}
+			resp := serveHandler(app, req)
 
 			if redirect := resp.Header.Get("HX-Redirect"); redirect != "" {
 				t.Fatalf("expected login to be refused, got redirect to %q", redirect)
@@ -106,18 +97,14 @@ func validHash(t *testing.T, value string) string {
 func TestLogoutDestroysSession(t *testing.T) {
 	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
-	app := fiber.New()
-	app.Post("/logout", auth.Logout)
+	app := Func(auth.Logout)
 
 	cookie := seedSession(t, store)
 
 	req := httptest.NewRequest(http.MethodPost, "/logout", nil)
 	req.AddCookie(cookie)
 
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := serveHandler(app, req)
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("expected status 303, got %d", resp.StatusCode)
 	}
@@ -133,8 +120,7 @@ func TestLogoutDestroysSession(t *testing.T) {
 func TestLogoutRedirectsHTMXWithOK(t *testing.T) {
 	store := session.NewMemoryStore(false)
 	auth := NewAuthHandler(store)
-	app := fiber.New()
-	app.Post("/logout", auth.Logout)
+	app := Func(auth.Logout)
 
 	cookie := seedSession(t, store)
 
@@ -142,10 +128,7 @@ func TestLogoutRedirectsHTMXWithOK(t *testing.T) {
 	req.Header.Set("HX-Request", "true")
 	req.AddCookie(cookie)
 
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatal(err)
-	}
+	resp := serveHandler(app, req)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("expected status 200, got %d", resp.StatusCode)
 	}
@@ -196,4 +179,11 @@ func findCookie(t *testing.T, cookies []*http.Cookie, name string) *http.Cookie 
 
 	t.Fatalf("expected %q cookie", name)
 	return nil
+}
+
+// serveHandler sends req to h and returns the response.
+func serveHandler(h http.Handler, req *http.Request) *http.Response {
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Result()
 }

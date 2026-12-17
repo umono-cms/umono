@@ -3,10 +3,10 @@ package handler
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"path"
 	"time"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/view"
@@ -26,70 +26,74 @@ func NewSystemHandler(ss *service.SystemService, js *service.JobService, sps *se
 	}
 }
 
-func (h *systemHandler) Index(c *fiber.Ctx) error {
+func (h *systemHandler) Index(w http.ResponseWriter, r *http.Request) error {
 	menuItems := h.systemService.MenuItems()
 	if len(menuItems) == 0 {
-		return c.SendStatus(fiber.StatusOK)
+		SendStatus(w, http.StatusOK)
+		return nil
 	}
 
-	return c.Redirect("/admin/system/" + menuItems[0].Slug)
+	Redirect(w, "/admin/system/"+menuItems[0].Slug, http.StatusFound)
+	return nil
 }
 
-func (h *systemHandler) RenderJobs(c *fiber.Ctx) error {
+func (h *systemHandler) RenderJobs(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/system-jobs"
 	layouts := []string{"layouts/system", "layouts/admin"}
 
-	if isSystemContentSwap(c) {
+	if isSystemContentSwap(r) {
 		partial = "partials/htmx/system-jobs"
 		layouts = []string{}
 	}
 
-	jobs, err := h.jobService.ListAll(c.UserContext())
+	jobs, err := h.jobService.ListAll(r.Context())
 	if err != nil {
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	return Render(c, partial, fiber.Map{
-		"SystemUl":   h.systemUl(c, path.Base(c.Path())),
-		"Jobs":       buildSystemJobs(c, jobs),
-		"RetryLabel": translate(c, "system.jobs.retry"),
+	return render(w, r, partial, map[string]any{
+		"SystemUl":   h.systemUl(r, path.Base(r.URL.Path)),
+		"Jobs":       buildSystemJobs(r, jobs),
+		"RetryLabel": translate(r, "system.jobs.retry"),
 	}, layouts...)
 }
 
-func (h *systemHandler) RenderErrors(c *fiber.Ctx) error {
+func (h *systemHandler) RenderErrors(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/system-errors"
 	layouts := []string{"layouts/system", "layouts/admin"}
 
-	if isSystemContentSwap(c) {
+	if isSystemContentSwap(r) {
 		partial = "partials/htmx/system-errors"
 		layouts = []string{}
 	}
 
-	notFoundTitle, _ := localizedNotFoundDefaults(c)
-	return Render(c, partial, fiber.Map{
-		"SystemUl":    h.systemUl(c, path.Base(c.Path())),
+	notFoundTitle, _ := localizedNotFoundDefaults(r)
+	return render(w, r, partial, map[string]any{
+		"SystemUl":    h.systemUl(r, path.Base(r.URL.Path)),
 		"Diagnostics": view.PublishedDiagnostics(h.sitePageService.PublishedDiagnostics(), notFoundTitle),
 	}, layouts...)
 }
 
-func (h *systemHandler) RetryJob(c *fiber.Ctx) error {
-	err := h.jobService.RetryFailed(c.UserContext(), c.Params("id"))
+func (h *systemHandler) RetryJob(w http.ResponseWriter, r *http.Request) error {
+	err := h.jobService.RetryFailed(r.Context(), r.PathValue("id"))
 	if err != nil {
 		if errors.Is(err, service.ErrJobNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 		if errors.Is(err, service.ErrJobRetryNotAllowed) {
-			return c.SendStatus(fiber.StatusBadRequest)
+			SendStatus(w, http.StatusBadRequest)
+			return nil
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	return h.RenderJobs(c)
+	return h.RenderJobs(w, r)
 }
 
-func (h *systemHandler) systemUl(c *fiber.Ctx, activeSlug string) []view.SettingsLi {
+func (h *systemHandler) systemUl(r *http.Request, activeSlug string) []view.SettingsLi {
 	ul := []view.SettingsLi{}
-	translator, _ := c.Locals("I18n").(interface{ T(string) string })
+	translator := translatorOf(r)
 	for _, mi := range h.systemService.MenuItems() {
 		title := mi.TitleKey
 		if translator != nil {
@@ -121,38 +125,38 @@ type systemJobRow struct {
 	RetryAriaLabel string
 }
 
-func buildSystemJobs(c *fiber.Ctx, jobs []models.Job) []systemJobRow {
+func buildSystemJobs(r *http.Request, jobs []models.Job) []systemJobRow {
 	rows := make([]systemJobRow, 0, len(jobs))
 	for _, job := range jobs {
 		rows = append(rows, systemJobRow{
 			ID:             job.ID,
 			Type:           job.Type,
 			Status:         job.Status,
-			StatusLabel:    jobStatusLabel(c, job.Status),
+			StatusLabel:    jobStatusLabel(r, job.Status),
 			StatusClasses:  jobStatusClasses(job.Status),
 			Attempts:       jobAttempts(job),
 			RunAt:          formatJobTime(job.RunAt),
-			LastError:      jobLastError(c, job.LastError),
+			LastError:      jobLastError(r, job.LastError),
 			UpdatedAt:      formatJobTime(job.UpdatedAt),
 			CreatedAt:      formatJobTime(job.CreatedAt),
 			CanRetry:       job.Status == models.JobStatusFailed,
 			RetryURL:       "/admin/system/jobs/" + job.ID + "/retry",
-			RetryAriaLabel: translate(c, "system.jobs.retry"),
+			RetryAriaLabel: translate(r, "system.jobs.retry"),
 		})
 	}
 	return rows
 }
 
-func jobStatusLabel(c *fiber.Ctx, status string) string {
+func jobStatusLabel(r *http.Request, status string) string {
 	switch status {
 	case models.JobStatusFailed:
-		return translate(c, "system.jobs.status.failed")
+		return translate(r, "system.jobs.status.failed")
 	case models.JobStatusProcessing:
-		return translate(c, "system.jobs.status.processing")
+		return translate(r, "system.jobs.status.processing")
 	case models.JobStatusPending:
-		return translate(c, "system.jobs.status.pending")
+		return translate(r, "system.jobs.status.pending")
 	case models.JobStatusDone:
-		return translate(c, "system.jobs.status.done")
+		return translate(r, "system.jobs.status.done")
 	default:
 		return status
 	}
@@ -177,9 +181,9 @@ func jobAttempts(job models.Job) string {
 	return fmt.Sprintf("%d / %d", job.Attempts, job.MaxRetry)
 }
 
-func jobLastError(c *fiber.Ctx, lastError *string) string {
+func jobLastError(r *http.Request, lastError *string) string {
 	if lastError == nil || *lastError == "" {
-		return translate(c, "system.jobs.empty_value")
+		return translate(r, "system.jobs.empty_value")
 	}
 	return *lastError
 }
@@ -191,12 +195,12 @@ func formatJobTime(t time.Time) string {
 	return t.Local().Format(time.DateTime)
 }
 
-func isSystemContentSwap(c *fiber.Ctx) bool {
-	if c.Get("HX-Request") != "true" {
+func isSystemContentSwap(r *http.Request) bool {
+	if r.Header.Get("HX-Request") != "true" {
 		return false
 	}
 
-	switch c.Get("HX-Target") {
+	switch r.Header.Get("HX-Target") {
 	case "system-content", "system-jobs-content", "system-errors-content":
 		return true
 	default:

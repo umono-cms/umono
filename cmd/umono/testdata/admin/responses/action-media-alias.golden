@@ -1,0 +1,399 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Umono Admin</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=dev">
+  <link rel="stylesheet" href="/static/css/editor-font.css?v=dev">
+  <script src="/static/js/htmx.min.js?v=dev"></script>
+  <script src="/static/js/admin.js?v=dev"></script>
+</head>
+<body class="bg-neutral-900 text-neutral-200">
+  <div class="min-h-screen bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
+  <div class="flex h-screen overflow-hidden">
+    <aside class="w-80 bg-neutral-800/40 backdrop-blur-xl border-r border-neutral-700/50 flex flex-col">
+      <div class="p-6 border-b border-neutral-700/50 flex items-center justify-between group">
+        <h1 class="text-2xl font-bold bg-gradient-to-br from-purple-400 to-indigo-300 bg-clip-text text-transparent tracking-tight">
+          Media
+        </h1>
+        <a
+          href="/admin"
+          class="group p-2 rounded-xl text-neutral-200 hover:text-neutral-100 hover:bg-neutral-500/10 transition-all duration-300 cursor-pointer"
+          hx-get="/admin"
+          hx-target="body"
+          hx-push-url="true"
+          hx-swap="outerHTML"
+        >
+          <span class="relative h-5 w-5 block">
+            <svg xmlns="http://www.w3.org/2000/svg"
+              class="h-5 w-5 transition-transform duration-500 [.htmx-request_&]:invisible"
+              fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            <span class="absolute inset-0 invisible [.htmx-request_&]:visible">
+              <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+            </span>
+          </span>
+        </a>
+      </div>
+      <div id="media-sidebar" class="flex flex-1 min-h-0 flex-col">
+  <div class="p-4 border-b border-neutral-700/50 space-y-3">
+    <a
+      href="/admin/media/new"
+      class="group relative w-full inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+      hx-get="/admin/media/new"
+      hx-target="#media-content"
+      hx-push-url="/admin/media/new"
+      hx-swap="outerHTML"
+    >
+      <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        <span>New media</span>
+      </span>
+      <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible">
+        <span class="h-4 w-4">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+        </span>
+      </span>
+    </a>
+  </div>
+  <div class="flex-1 overflow-y-auto p-4 space-y-2">
+    
+      <a
+  href="/admin/media/seed-media"
+  class="group relative flex items-center gap-3 rounded-2xl border px-3 py-3 transition-all duration-200 cursor-pointer bg-purple-500/10 border-purple-500/30"
+  hx-get="/admin/media/seed-media"
+  hx-target="#media-content"
+  hx-push-url="/admin/media/seed-media"
+  hx-swap="outerHTML"
+>
+  <div class="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-950/50">
+    <img src="/uploads/seed-media.png" alt="seed.png" class="h-full w-full object-cover">
+  </div>
+  <div class="min-w-0 flex-1">
+    <p class="truncate text-sm font-medium text-neutral-200">seed-alias</p>
+    <p class="truncate text-xs text-neutral-500">image/png</p>
+  </div>
+  <span class="hidden [.htmx-request_&]:inline-flex h-5 w-5 text-white ml-auto shrink-0">
+    <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+  </span>
+</a>
+
+    
+    
+  </div>
+</div>
+
+    </aside>
+    <main id="media-content" class="flex flex-1 min-h-0 bg-neutral-900">
+      <div id="media-content" class="flex-1 flex flex-col overflow-hidden">
+  <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-semibold text-neutral-200">seed-alias</h2>
+        <p class="text-sm text-neutral-500">seed.png</p>
+      </div>
+      <button
+        class="group relative p-2 rounded-xl hover:bg-red-500/10 text-neutral-500 hover:text-red-400 transition-colors cursor-pointer"
+        hx-delete="/admin/media/seed-media"
+        hx-confirm="Delete this media item?"
+        hx-target="#media-content"
+        hx-swap="outerHTML"
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 [.htmx-request_&]:invisible" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+        </svg>
+        <span class="absolute inset-0 invisible [.htmx-request_&]:visible flex items-center justify-center">
+          <span class="h-4 w-4">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+          </span>
+        </span>
+      </button>
+    </div>
+  </header>
+  <div class="flex-1 overflow-y-auto p-6">
+    <div class="mx-auto grid max-w-5xl grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(340px,0.7fr)]">
+      <div class="self-start overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40">
+        <div class="bg-neutral-950/60">
+          <img src="/uploads/seed-media.png" alt="seed.png" class="w-full object-cover">
+        </div>
+      </div>
+      <div class="space-y-6">
+        <div class="rounded-3xl border border-neutral-800 bg-neutral-900/40 p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Details</p>
+            </div>
+            <a
+              href="/admin/media"
+              class="group relative inline-flex items-center justify-center h-11 w-11 rounded-2xl text-neutral-300 hover:text-white hover:bg-neutral-700 hover:border-neutral-600 transition-all duration-200 cursor-pointer"
+              title="Back to media"
+              hx-get="/admin/media"
+              hx-target="#media-content"
+              hx-push-url="/admin/media"
+              hx-swap="outerHTML"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 [.htmx-request_&]:invisible" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              <span class="absolute inset-0 invisible [.htmx-request_&]:visible flex items-center justify-center">
+                <span class="h-5 w-5">
+                  <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+                </span>
+              </span>
+            </a>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Media ID</p>
+            <p class="break-all text-sm text-neutral-200">seed-media</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Mime type</p>
+            <p class="text-sm text-neutral-200">image/png</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Storage</p>
+            <p class="text-sm text-neutral-200">Local Storage</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Size</p>
+            <p class="text-sm text-neutral-200">1 bytes</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Dimensions</p>
+            <p class="text-sm text-neutral-200">Unknown</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Created</p>
+            <p class="text-sm text-neutral-200">just now</p>
+          </div>
+          <div class="space-y-1">
+            <p class="text-sm text-neutral-400">Public URL</p>
+            <p class="break-all text-sm text-neutral-200">/uploads/seed-media.png</p>
+          </div>
+        </div>
+        
+        <div class="rounded-3xl border border-neutral-800 bg-neutral-900/40 p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-xs font-semibold uppercase tracking-wider text-neutral-500">Compono built-in</p>
+            </div>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-2 rounded-xl border border-neutral-700 bg-neutral-900/60 px-3 py-2 text-sm font-medium text-neutral-200 transition-all duration-200 hover:border-purple-500/50 hover:bg-purple-500/10 hover:text-white active:scale-[0.98] cursor-pointer"
+              title="Copy IMAGE"
+              data-clipboard-button
+              data-clipboard-text="{{ IMAGE media = context(media-by-alias/seed-alias) alt = &#34;&#34; }}"
+              data-clipboard-label="Copy IMAGE"
+              data-clipboard-copied-label="Copied"
+              data-clipboard-error-label="Copy failed"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span data-clipboard-status>Copy IMAGE</span>
+            </button>
+          </div>
+          <pre class="overflow-x-auto rounded-2xl border border-neutral-800 bg-neutral-950/60 px-4 py-3 text-xs leading-6 text-neutral-300"><code>{{ IMAGE media = context(media-by-alias/seed-alias) alt = &#34;&#34; }}</code></pre>
+        </div>
+        
+        <form
+          class="rounded-3xl border border-neutral-800 bg-neutral-900/40 p-6 space-y-4"
+          hx-put="/admin/media/seed-media/alias"
+          hx-target="#media-content"
+          hx-swap="outerHTML"
+        >
+          <div>
+            <h3 class="text-sm font-semibold text-neutral-200">Alias</h3>
+            <p class="mt-1 text-xs text-neutral-500">Aliases must be unique.</p>
+          </div>
+          <div class="space-y-2">
+            <label class="text-sm font-medium text-neutral-300 ml-1" for="detail-alias">Alias</label>
+            <input
+              id="detail-alias"
+              name="alias"
+              type="text"
+              value="seed-alias"
+              placeholder="Optional unique alias"
+              data-media-alias-input
+              data-media-alias-mode="edit"
+              data-media-alias-has-server-error="false"
+              class="w-full bg-neutral-900/50 border border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:ring-4 transition-all duration-200 placeholder:text-neutral-600"
+            >
+            <div class="hidden items-center gap-1.5 ml-1 mt-1 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2" data-media-alias-error>
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+              </svg>
+              <p class="text-xs font-medium text-red-400" data-media-alias-error-text></p>
+            </div>
+            <div class="ml-1 mt-1 rounded-lg border px-3 py-2 text-xs transition-all duration-200 hidden border-transparent bg-transparent" data-media-alias-helper>
+              <span class="h-1.5 w-1.5 rounded-full bg-neutral-600 transition-colors duration-200" data-media-alias-helper-dot></span>
+              <p>Use kebab-case, for example `hero-banner`.</p>
+            </div>
+          </div>
+          
+          <div class="flex items-center justify-end">
+            <button
+              type="submit"
+              class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+            >
+              <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>Save alias</span>
+              </span>
+              <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+                <span class="h-4 w-4">
+                  <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+                </span>
+              </span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+    </main>
+  </div>
+</div>
+
+</body>
+</html>

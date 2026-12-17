@@ -1,0 +1,9 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<div class="rounded-2xl border px-4 py-3 text-sm border-red-500/20 bg-red-500/10 text-red-200">
+  <p class="font-medium">Upload limit was not saved</p>
+  <p class="mt-1 text-xs leading-5 text-red-200/80">Enter a whole number within the allowed MB range.</p>
+</div>

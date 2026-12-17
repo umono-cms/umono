@@ -1,0 +1,92 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+
+  <li>
+  <a 
+    href="/admin/components/2"
+    class="flex items-center gap-3 px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300"
+    hx-get="/admin/components/2/editor"
+    hx-target="#editor-area"
+    hx-swap="outerHTML"
+    hx-push-url="/admin/components/2"
+    hx-disabled-elt="#content,#name,#logout-button"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+    <span class="text-sm text-neutral-400 truncate">FOOTER</span>
+    <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </a>
+</li>
+
+
+
+  <li>
+  <a 
+    href="/admin/components/1"
+    class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-neutral-700/30 transition-colors "
+    hx-get="/admin/components/1/editor"
+    hx-target="#editor-area"
+    hx-swap="outerHTML"
+    hx-push-url="/admin/components/1"
+    hx-disabled-elt="#content,#name,#logout-button"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+    <span class="text-sm text-neutral-400 truncate">GREETING</span>
+    <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </a>
+</li>
+
+
+

@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
-
 	"github.com/umono-cms/umono/internal/service"
 )
 
@@ -199,24 +197,20 @@ func TestFaviconWithoutAFaviconIsNotFound(t *testing.T) {
 	}
 }
 
-func TestFaviconSetHrefFollowsTheCurrentFavicon(t *testing.T) {
+func TestFaviconHrefFollowsTheCurrentFavicon(t *testing.T) {
 	src := &mutableFaviconSource{}
 
-	app := fiber.New()
-	app.Use(NewFaviconHandler(src).SetHref)
-	app.Get("/", func(c *fiber.Ctx) error {
-		href, _ := viewData(c, nil)["FaviconHref"].(string)
-		return c.SendString(href)
-	})
+	app := NewFaviconHandler(src).Href(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		href, _ := viewData(r, nil)["FaviconHref"].(string)
+		io.WriteString(w, href)
+	}))
 
 	get := func() string {
 		t.Helper()
 
-		req := httptest.NewRequest(http.MethodGet, "/", nil)
-		resp, err := app.Test(req, -1)
-		if err != nil {
-			t.Fatalf("request: %v", err)
-		}
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		resp := rec.Result()
 		defer resp.Body.Close()
 
 		if resp.StatusCode != http.StatusOK {

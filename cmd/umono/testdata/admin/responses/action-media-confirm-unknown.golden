@@ -1,0 +1,140 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<div id="media-content" class="flex-1 flex flex-col overflow-hidden">
+  <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+    <div class="flex items-center justify-between">
+      <div>
+        <h2 class="text-lg font-semibold text-neutral-200">Upload media</h2>
+        <p class="text-sm text-neutral-500">Accepted formats: PNG, JPEG, WEBP.</p>
+      </div>
+    </div>
+  </header>
+  <form
+    class="flex-1 overflow-y-auto p-6"
+    hx-post="/admin/media"
+    hx-target="#media-content"
+    hx-swap="outerHTML"
+    hx-encoding="multipart/form-data"
+    data-media-upload-form
+    data-media-upload-error-required="Select a PNG, JPEG, or WEBP image to continue."
+    data-media-upload-error-failed="Upload failed."
+    data-media-upload-progress-local="Uploading to local storage…"
+    data-media-upload-progress-preparing="Preparing direct upload…"
+    data-media-upload-progress-direct="Uploading directly to storage…"
+    data-media-upload-progress-finalizing="Finalizing media record…"
+  >
+    <div class="mx-auto max-w-2xl space-y-6">
+      <div class="rounded-3xl border border-neutral-800 bg-neutral-900/40 p-6 space-y-5">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-neutral-300 ml-1" for="media-storage">Storage</label>
+          <select
+            id="media-storage"
+            name="storage_id"
+            class="w-full appearance-none rounded-xl border border-neutral-700 bg-neutral-900/50 px-4 py-3 text-sm text-neutral-200 outline-none transition-all duration-200 focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10"
+            data-media-storage-select
+          >
+            
+            <option value="local" data-storage-type="local" selected>
+              Local Storage · Local · Default
+            </option>
+            
+            <option value="UUID" data-storage-type="s3" >
+              Bucket · S3-compatible
+            </option>
+            
+          </select>
+          <p class="ml-1 text-xs text-neutral-500">Choose where this file will be uploaded before it is added to the media library.</p>
+        </div>
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-neutral-300 ml-1" for="media-file">Image file</label>
+          <input
+            id="media-file"
+            name="file"
+            type="file"
+            accept=".png,.webp,.jpg,.jpeg,image/png,image/webp,image/jpeg"
+            class="w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200 file:mr-4 file:rounded-lg file:border-0 file:bg-neutral-800 file:px-3 file:py-2 file:text-sm file:font-medium file:text-neutral-200 hover:file:bg-neutral-700"
+            required
+          >
+        </div>
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-neutral-300 ml-1" for="media-alias">Alias</label>
+          <input
+            id="media-alias"
+            name="alias"
+            type="text"
+            value=""
+            placeholder="Optional unique alias"
+            data-media-alias-input
+            data-media-alias-mode="create"
+            data-media-alias-has-server-error="false"
+            class="w-full bg-neutral-900/50 border border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:ring-4 transition-all duration-200 placeholder:text-neutral-600"
+          >
+          <div class="hidden items-center gap-1.5 ml-1 mt-1 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2" data-media-alias-error>
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-red-400" viewBox="0 0 20 20" fill="currentColor">
+              <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd" />
+            </svg>
+            <p class="text-xs font-medium text-red-400" data-media-alias-error-text>The pending upload could not be completed.</p>
+          </div>
+          <div class="ml-1 mt-1 rounded-lg border px-3 py-2 text-xs transition-all duration-200 flex items-center gap-1.5 border-neutral-800 bg-neutral-900/40 text-neutral-500" data-media-alias-helper>
+            <span class="h-1.5 w-1.5 rounded-full bg-neutral-600 transition-colors duration-200" data-media-alias-helper-dot></span>
+            <p>Use kebab-case, for example `hero-banner`.</p>
+          </div>
+        </div>
+        <div class="hidden rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100" data-media-upload-progress>
+          <div class="flex items-center justify-between gap-3">
+            <p data-media-upload-progress-label>Uploading directly to storage…</p>
+            <span class="text-xs text-amber-200" data-media-upload-progress-value>0%</span>
+          </div>
+          <div class="mt-3 h-2 overflow-hidden rounded-full bg-neutral-950/60">
+            <div class="h-full w-0 rounded-full bg-amber-400 transition-all duration-200" data-media-upload-progress-bar></div>
+          </div>
+        </div>
+        <div class="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200" data-media-upload-server-error>
+          The pending upload could not be completed.
+        </div>
+      </div>
+      <div class="flex items-center justify-end">
+        <button
+          type="submit"
+          class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2.5 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+        >
+          <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Upload</span>
+          </span>
+          <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+            <span class="h-4 w-4">
+              <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+            </span>
+          </span>
+        </button>
+      </div>
+    </div>
+  </form>
+</div>

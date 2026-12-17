@@ -1,55 +1,31 @@
 package handler
 
 import (
-	"bytes"
 	"errors"
 	"html/template"
-	"strings"
+	"net/http"
+	"sync"
 
 	umono "github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/service"
-
-	"github.com/gofiber/fiber/v2"
+	"github.com/umono-cms/umono/internal/view"
 )
 
-// viewData adds the values every view gets to data.
-func viewData(c *fiber.Ctx, data fiber.Map) fiber.Map {
-	if data == nil {
-		data = fiber.Map{}
-	}
-	data["I18n"] = c.Locals("I18n")
-	data["Lang"] = c.Locals("Lang")
-	data["Dir"] = c.Locals("Dir")
-	data["IsHTMX"] = c.Locals("IsHTMX")
-	data["Version"] = umono.Version
-	data["FaviconHref"] = c.Locals(faviconHrefLocal)
-	data["IsAlreadyOnSettings"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/settings")
-	data["IsAlreadyOnSystem"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/system")
-	data["IsAlreadyOnSitePages"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/site-pages")
-	data["IsAlreadyOnComponents"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/components")
-	data["IsAlreadyOnMedia"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/media")
-	data["IsAlreadyOnContext"] = strings.Contains(c.Get("HX-Current-URL"), "/admin/context")
-	return data
+// views are the templates of the admin interface, parsed once.
+var views = sync.OnceValues(func() (*view.Templates, error) {
+	return view.ParseTemplates(umono.Views(), template.FuncMap{"t": view.Translate})
+})
+
+// LoadViews parses the templates of the admin interface, so an error in
+// them stops the start rather than the first page.
+func LoadViews() error {
+	_, err := views()
+	return err
 }
 
-func Render(c *fiber.Ctx, view string, data fiber.Map, layouts ...string) error {
-	return c.Render(view, viewData(c, data), layouts...)
-}
-
-// renderBytes renders view without a layout with the values every view gets
-// and returns the output.
-func renderBytes(c *fiber.Ctx, view string, data fiber.Map) ([]byte, error) {
-	var buf bytes.Buffer
-	if err := c.App().Config().Views.Render(&buf, view, viewData(c, data)); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func localizedNotFoundDefaults(c *fiber.Ctx) (string, string) {
-	translator, _ := c.Locals("I18n").(*i18n.Translator)
-	return notFoundDefaults(translator)
+func localizedNotFoundDefaults(r *http.Request) (string, string) {
+	return notFoundDefaults(translatorOf(r))
 }
 
 // notFoundDefaults returns the default title and content of the 404 page in
@@ -62,49 +38,48 @@ func notFoundDefaults(translator *i18n.Translator) (string, string) {
 	return translator.T("settings.404_page.default_title"), translator.T("settings.404_page.default_content")
 }
 
-func translate(c *fiber.Ctx, key string) string {
-	translator, _ := c.Locals("I18n").(interface{ T(string) string })
+func translate(r *http.Request, key string) string {
+	translator := translatorOf(r)
 	if translator == nil {
 		return key
 	}
-
 	return translator.T(key)
 }
 
-func translatedValidationError(c *fiber.Ctx, err error) string {
+func translatedValidationError(r *http.Request, err error) string {
 	switch {
 	case errors.Is(err, service.ErrInvalidSlug):
-		return translate(c, "admin.pages.errors.invalid_slug")
+		return translate(r, "admin.pages.errors.invalid_slug")
 	case errors.Is(err, service.ErrSlugAlreadyExists):
-		return translate(c, "admin.pages.errors.slug_exists")
+		return translate(r, "admin.pages.errors.slug_exists")
 	case errors.Is(err, service.ErrNameRequired):
-		return translate(c, "common.errors.name_required")
+		return translate(r, "common.errors.name_required")
 	case errors.Is(err, service.ErrInvalidComponentName):
-		return translate(c, "admin.components.errors.invalid_name")
+		return translate(r, "admin.components.errors.invalid_name")
 	case errors.Is(err, service.ErrComponentNameAlreadyExists):
-		return translate(c, "admin.components.errors.name_exists")
+		return translate(r, "admin.components.errors.name_exists")
 	case errors.Is(err, service.ErrGlobalCallsLayout):
-		return translate(c, "admin.components.errors.calls_layout")
+		return translate(r, "admin.components.errors.calls_layout")
 	case errors.Is(err, service.ErrStorageNameRequired):
-		return translate(c, "settings.storage.errors.name_required")
+		return translate(r, "settings.storage.errors.name_required")
 	case errors.Is(err, service.ErrStorageEndpointRequired):
-		return translate(c, "settings.storage.errors.endpoint_required")
+		return translate(r, "settings.storage.errors.endpoint_required")
 	case errors.Is(err, service.ErrStorageRegionRequired):
-		return translate(c, "settings.storage.errors.region_required")
+		return translate(r, "settings.storage.errors.region_required")
 	case errors.Is(err, service.ErrStorageBucketRequired):
-		return translate(c, "settings.storage.errors.bucket_required")
+		return translate(r, "settings.storage.errors.bucket_required")
 	case errors.Is(err, service.ErrStorageAccessKeyRequired):
-		return translate(c, "settings.storage.errors.access_key_required")
+		return translate(r, "settings.storage.errors.access_key_required")
 	case errors.Is(err, service.ErrStorageSecretKeyRequired):
-		return translate(c, "settings.storage.errors.secret_key_required")
+		return translate(r, "settings.storage.errors.secret_key_required")
 	case errors.Is(err, service.ErrStorageTestBodyMismatch):
-		return translate(c, "settings.storage.test.errors.body_mismatch")
+		return translate(r, "settings.storage.test.errors.body_mismatch")
 	case errors.Is(err, service.ErrInvalidSiteContextKey):
-		return translate(c, "context.errors.invalid_key")
+		return translate(r, "context.errors.invalid_key")
 	case errors.Is(err, service.ErrSiteContextKeyAlreadyExists):
-		return translate(c, "context.errors.key_exists")
+		return translate(r, "context.errors.key_exists")
 	case errors.Is(err, service.ErrInvalidSiteContextValue):
-		return translate(c, "context.errors.invalid_value")
+		return translate(r, "context.errors.invalid_value")
 	default:
 		return err.Error()
 	}

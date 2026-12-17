@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/media"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/service"
@@ -34,113 +33,110 @@ func NewMediaHandler(ms *service.MediaService, ss *service.StorageService, os *s
 	}
 }
 
-func (h *mediaHandler) Index(c *fiber.Ctx) error {
-	return h.render(c, "partials/media-index", fiber.Map{
+func (h *mediaHandler) Index(w http.ResponseWriter, r *http.Request) error {
+	return h.render(w, r, "partials/media-index", map[string]any{
 		"MediaList": h.mediaSidebar(0, ""),
 	})
 }
 
-func (h *mediaHandler) RenderNew(c *fiber.Ctx) error {
-	return h.render(c, "partials/media-new", fiber.Map{
+func (h *mediaHandler) RenderNew(w http.ResponseWriter, r *http.Request) error {
+	return h.render(w, r, "partials/media-new", map[string]any{
 		"MediaList":   h.mediaSidebar(0, ""),
-		"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{}),
+		"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{}),
 	})
 }
 
-func (h *mediaHandler) RenderShow(c *fiber.Ctx) error {
-	item, err := h.mediaService.GetByID(c.Params("id"))
+func (h *mediaHandler) RenderShow(w http.ResponseWriter, r *http.Request) error {
+	item, err := h.mediaService.GetByID(r.PathValue("id"))
 	if err != nil {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return nil
 	}
 
-	return h.render(c, "partials/media-show", fiber.Map{
+	return h.render(w, r, "partials/media-show", map[string]any{
 		"MediaList": h.mediaSidebar(0, item.ID),
-		"Media":     h.buildMediaDetail(item, c.Locals("I18n")),
+		"Media":     h.buildMediaDetail(item, translatorOf(r)),
 	})
 }
 
 // RenderList renders the page of the media sidebar at the offset query
 // parameter, followed by the button for the next page.
-func (h *mediaHandler) RenderList(c *fiber.Ctx) error {
-	return Render(c, "partials/htmx/media-list", fiber.Map{
-		"MediaList": h.mediaSidebar(c.QueryInt("offset"), c.Query("active")),
+func (h *mediaHandler) RenderList(w http.ResponseWriter, r *http.Request) error {
+	return render(w, r, "partials/htmx/media-list", map[string]any{
+		"MediaList": h.mediaSidebar(queryInt(r, "offset"), r.URL.Query().Get("active")),
 	})
 }
 
 // RenderLibraryList renders the page of the media library grid at the offset
 // query parameter, followed by the button for the next page.
-func (h *mediaHandler) RenderLibraryList(c *fiber.Ctx) error {
-	return Render(c, "partials/htmx/media-library-list", fiber.Map{
-		"MediaList": h.mediaSidebar(c.QueryInt("offset"), ""),
+func (h *mediaHandler) RenderLibraryList(w http.ResponseWriter, r *http.Request) error {
+	return render(w, r, "partials/htmx/media-library-list", map[string]any{
+		"MediaList": h.mediaSidebar(queryInt(r, "offset"), ""),
 	})
 }
 
-func (h *mediaHandler) Upload(c *fiber.Ctx) error {
-	storageID := strings.TrimSpace(c.FormValue("storage_id"))
+func (h *mediaHandler) Upload(w http.ResponseWriter, r *http.Request) error {
+	storageID := strings.TrimSpace(r.FormValue("storage_id"))
 	selectedStorage, err := h.storageService.GetByID(firstNonEmpty(storageID, service.DefaultLocalStorageID))
 	if err != nil {
-		if wantsMediaUploadJSON(c) {
-			c.Status(fiber.StatusBadRequest)
-			return c.JSON(fiber.Map{
-				"error": translate(c, "media.errors.invalid_storage"),
+		if wantsMediaUploadJSON(r) {
+			return sendJSON(w, http.StatusBadRequest, map[string]any{
+				"error": translate(r, "media.errors.invalid_storage"),
 			})
 		}
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				SelectedStorage: storageID,
-				ErrorMsg:        translate(c, "media.errors.invalid_storage"),
+				ErrorMsg:        translate(r, "media.errors.invalid_storage"),
 			}),
 		})
 	}
 	if selectedStorage.Type != models.StorageTypeLocal {
-		if wantsMediaUploadJSON(c) {
-			c.Status(fiber.StatusBadRequest)
-			return c.JSON(fiber.Map{
-				"error": translate(c, "media.errors.direct_upload_requires_js"),
+		if wantsMediaUploadJSON(r) {
+			return sendJSON(w, http.StatusBadRequest, map[string]any{
+				"error": translate(r, "media.errors.direct_upload_requires_js"),
 			})
 		}
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				SelectedStorage: storageID,
-				ErrorMsg:        translate(c, "media.errors.direct_upload_requires_js"),
+				ErrorMsg:        translate(r, "media.errors.direct_upload_requires_js"),
 			}),
 		})
 	}
 
-	fileHeader, err := c.FormFile("file")
+	fileHeader, err := formFile(r, "file")
 	if err != nil {
-		if wantsMediaUploadJSON(c) {
-			c.Status(fiber.StatusBadRequest)
-			return c.JSON(fiber.Map{
-				"error": translate(c, "media.errors.file_required"),
+		if wantsMediaUploadJSON(r) {
+			return sendJSON(w, http.StatusBadRequest, map[string]any{
+				"error": translate(r, "media.errors.file_required"),
 			})
 		}
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				SelectedStorage: storageID,
-				ErrorMsg:        translate(c, "media.errors.file_required"),
+				ErrorMsg:        translate(r, "media.errors.file_required"),
 			}),
 		})
 	}
 
 	uploadLimitBytes := h.optionService.GetLocalStorageImageUploadLimitBytes()
 	if fileHeader.Size > uploadLimitBytes {
-		errMsg := h.localStorageFileTooLargeMessage(c)
-		if wantsMediaUploadJSON(c) {
-			c.Status(fiber.StatusRequestEntityTooLarge)
-			return c.JSON(fiber.Map{
+		errMsg := h.localStorageFileTooLargeMessage(r)
+		if wantsMediaUploadJSON(r) {
+			return sendJSON(w, http.StatusRequestEntityTooLarge, map[string]any{
 				"error": errMsg,
 			})
 		}
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				SelectedStorage: storageID,
 				ErrorMsg:        errMsg,
@@ -150,70 +146,68 @@ func (h *mediaHandler) Upload(c *fiber.Ctx) error {
 
 	file, err := fileHeader.Open()
 	if err != nil {
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 	defer file.Close()
 
 	reader, mimeType, err := sniffMedia(file)
 	if err != nil {
-		return fiber.ErrBadRequest
+		return errBadRequest
 	}
 
 	if !media.AllowedMimeType(mimeType) {
-		if wantsMediaUploadJSON(c) {
-			c.Status(fiber.StatusBadRequest)
-			return c.JSON(fiber.Map{
-				"error": translate(c, "media.errors.unsupported_type"),
+		if wantsMediaUploadJSON(r) {
+			return sendJSON(w, http.StatusBadRequest, map[string]any{
+				"error": translate(r, "media.errors.unsupported_type"),
 			})
 		}
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				SelectedStorage: storageID,
-				ErrorMsg:        translate(c, "media.errors.unsupported_type"),
+				ErrorMsg:        translate(r, "media.errors.unsupported_type"),
 			}),
 		})
 	}
 
-	result, err := h.mediaService.Upload(c.UserContext(), service.UploadMediaInput{
+	result, err := h.mediaService.Upload(r.Context(), service.UploadMediaInput{
 		StorageID:    storageID,
 		OriginalName: fileHeader.Filename,
-		Alias:        c.FormValue("alias"),
+		Alias:        r.FormValue("alias"),
 		MimeType:     mimeType,
 		Size:         fileHeader.Size,
 		Reader:       reader,
 	})
 	if err != nil {
-		errMsg := translate(c, "media.errors.upload_failed")
+		errMsg := translate(r, "media.errors.upload_failed")
 		aliasError := false
 		if errors.Is(err, service.ErrAliasAlreadyExists) {
-			errMsg = translate(c, "media.errors.alias_exists")
+			errMsg = translate(r, "media.errors.alias_exists")
 			aliasError = true
 		} else if errors.Is(err, service.ErrInvalidAlias) {
-			errMsg = translate(c, "media.errors.invalid_alias")
+			errMsg = translate(r, "media.errors.invalid_alias")
 			aliasError = true
 		} else if errors.Is(err, service.ErrUnsupportedMediaType) {
-			errMsg = translate(c, "media.errors.unsupported_type")
+			errMsg = translate(r, "media.errors.unsupported_type")
 		} else if errors.Is(err, service.ErrLocalStorageImageUploadTooLarge) {
-			errMsg = h.localStorageFileTooLargeMessage(c)
+			errMsg = h.localStorageFileTooLargeMessage(r)
 		}
 
-		if wantsMediaUploadJSON(c) {
-			status := fiber.StatusBadRequest
+		if wantsMediaUploadJSON(r) {
+			status := http.StatusBadRequest
 			if errors.Is(err, service.ErrLocalStorageImageUploadTooLarge) {
-				status = fiber.StatusRequestEntityTooLarge
+				status = http.StatusRequestEntityTooLarge
 			}
-			c.Status(status)
-			return c.JSON(fiber.Map{
+			return sendJSON(w, status, map[string]any{
 				"error":       errMsg,
 				"alias_error": aliasError,
 			})
 		}
 
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				Alias:           strings.TrimSpace(c.FormValue("alias")),
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				Alias:           strings.TrimSpace(r.FormValue("alias")),
 				StorageID:       storageID,
 				ErrorMsg:        errMsg,
 				AliasError:      aliasError,
@@ -223,165 +217,163 @@ func (h *mediaHandler) Upload(c *fiber.Ctx) error {
 	}
 
 	if result.Pending != nil && result.Duplicate != nil {
-		return Render(c, "partials/media-confirm-content", fiber.Map{
-			"Pending": h.buildPendingDuplicate(c.UserContext(), result.Pending),
+		return render(w, r, "partials/media-confirm-content", map[string]any{
+			"Pending": h.buildPendingDuplicate(r.Context(), result.Pending),
 		})
 	}
 
-	c.Set("HX-Push-Url", "/admin/media")
-	return h.render(c, "partials/media-index", fiber.Map{
+	w.Header().Set("HX-Push-Url", "/admin/media")
+	return h.render(w, r, "partials/media-index", map[string]any{
 		"MediaList": h.mediaSidebar(0, ""),
 	})
 }
 
-func (h *mediaHandler) PresignUpload(c *fiber.Ctx) error {
+func (h *mediaHandler) PresignUpload(w http.ResponseWriter, r *http.Request) error {
 	input := service.PrepareUploadInput{
-		StorageID:    c.FormValue("storage_id"),
-		OriginalName: strings.TrimSpace(c.FormValue("original_name")),
-		Alias:        c.FormValue("alias"),
-		MimeType:     strings.TrimSpace(c.FormValue("mime_type")),
-		Hash:         strings.TrimSpace(c.FormValue("hash")),
+		StorageID:    r.FormValue("storage_id"),
+		OriginalName: strings.TrimSpace(r.FormValue("original_name")),
+		Alias:        r.FormValue("alias"),
+		MimeType:     strings.TrimSpace(r.FormValue("mime_type")),
+		Hash:         strings.TrimSpace(r.FormValue("hash")),
 	}
 
-	size, _ := strconv.ParseInt(strings.TrimSpace(c.FormValue("size")), 10, 64)
+	size, _ := strconv.ParseInt(strings.TrimSpace(r.FormValue("size")), 10, 64)
 	input.Size = size
 
-	result, err := h.mediaService.PrepareUpload(c.UserContext(), input)
+	result, err := h.mediaService.PrepareUpload(r.Context(), input)
 	if err != nil {
-		c.Status(fiber.StatusBadRequest)
-		return c.JSON(fiber.Map{
-			"error":       h.mediaUploadErrorMessage(c, err),
+		return sendJSON(w, http.StatusBadRequest, map[string]any{
+			"error":       h.mediaUploadErrorMessage(r, err),
 			"alias_error": errors.Is(err, service.ErrAliasAlreadyExists) || errors.Is(err, service.ErrInvalidAlias),
 		})
 	}
 
-	return c.JSON(result)
+	return sendJSON(w, http.StatusOK, result)
 }
 
-func (h *mediaHandler) CompleteUpload(c *fiber.Ctx) error {
-	result, err := h.mediaService.CompletePreparedUpload(c.UserContext(), c.FormValue("token"))
+func (h *mediaHandler) CompleteUpload(w http.ResponseWriter, r *http.Request) error {
+	result, err := h.mediaService.CompletePreparedUpload(r.Context(), r.FormValue("token"))
 	if err != nil {
-		c.Status(fiber.StatusBadRequest)
-		return c.JSON(fiber.Map{
-			"error":       h.mediaUploadErrorMessage(c, err),
+		return sendJSON(w, http.StatusBadRequest, map[string]any{
+			"error":       h.mediaUploadErrorMessage(r, err),
 			"alias_error": errors.Is(err, service.ErrAliasAlreadyExists) || errors.Is(err, service.ErrInvalidAlias),
 		})
 	}
 
 	if result.Pending != nil && result.Duplicate != nil {
-		return Render(c, "partials/media-confirm-content", fiber.Map{
-			"Pending": h.buildPendingDuplicate(c.UserContext(), result.Pending),
+		return render(w, r, "partials/media-confirm-content", map[string]any{
+			"Pending": h.buildPendingDuplicate(r.Context(), result.Pending),
 		})
 	}
 
-	c.Set("HX-Push-Url", "/admin/media")
-	return h.render(c, "partials/media-index", fiber.Map{
+	w.Header().Set("HX-Push-Url", "/admin/media")
+	return h.render(w, r, "partials/media-index", map[string]any{
 		"MediaList": h.mediaSidebar(0, ""),
 	})
 }
 
-func (h *mediaHandler) ConfirmUpload(c *fiber.Ctx) error {
-	_, err := h.mediaService.ConfirmPendingUpload(c.UserContext(), c.FormValue("token"))
+func (h *mediaHandler) ConfirmUpload(w http.ResponseWriter, r *http.Request) error {
+	_, err := h.mediaService.ConfirmPendingUpload(r.Context(), r.FormValue("token"))
 	if err != nil {
-		errMsg := translate(c, "media.errors.pending_complete_failed")
+		errMsg := translate(r, "media.errors.pending_complete_failed")
 		aliasError := false
 		if errors.Is(err, service.ErrAliasAlreadyExists) {
-			errMsg = translate(c, "media.errors.alias_exists")
+			errMsg = translate(r, "media.errors.alias_exists")
 			aliasError = true
 		} else if errors.Is(err, service.ErrInvalidAlias) {
-			errMsg = translate(c, "media.errors.invalid_alias")
+			errMsg = translate(r, "media.errors.invalid_alias")
 			aliasError = true
 		}
 
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
 				ErrorMsg:   errMsg,
 				AliasError: aliasError,
 			}),
 		})
 	}
 
-	c.Set("HX-Push-Url", "/admin/media")
-	return h.render(c, "partials/media-index", fiber.Map{
+	w.Header().Set("HX-Push-Url", "/admin/media")
+	return h.render(w, r, "partials/media-index", map[string]any{
 		"MediaList": h.mediaSidebar(0, ""),
 	})
 }
 
-func (h *mediaHandler) CancelUpload(c *fiber.Ctx) error {
-	if err := h.mediaService.CancelPendingUpload(c.UserContext(), c.FormValue("token")); err != nil {
-		return Render(c, "partials/media-new-content", fiber.Map{
-			"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{
-				ErrorMsg: translate(c, "media.errors.pending_cancel_failed"),
+func (h *mediaHandler) CancelUpload(w http.ResponseWriter, r *http.Request) error {
+	if err := h.mediaService.CancelPendingUpload(r.Context(), r.FormValue("token")); err != nil {
+		return render(w, r, "partials/media-new-content", map[string]any{
+			"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{
+				ErrorMsg: translate(r, "media.errors.pending_cancel_failed"),
 			}),
 		})
 	}
 
-	c.Set("HX-Push-Url", "/admin/media/new")
-	return Render(c, "partials/media-new-content", fiber.Map{
-		"MediaUpload": h.buildUploadForm(c, mediaUploadFormData{}),
+	w.Header().Set("HX-Push-Url", "/admin/media/new")
+	return render(w, r, "partials/media-new-content", map[string]any{
+		"MediaUpload": h.buildUploadForm(r, mediaUploadFormData{}),
 	})
 }
 
-func (h *mediaHandler) UpdateAlias(c *fiber.Ctx) error {
-	submittedAlias := strings.TrimSpace(c.FormValue("alias"))
-	item, err := h.mediaService.UpdateAlias(c.Params("id"), submittedAlias)
+func (h *mediaHandler) UpdateAlias(w http.ResponseWriter, r *http.Request) error {
+	submittedAlias := strings.TrimSpace(r.FormValue("alias"))
+	item, err := h.mediaService.UpdateAlias(r.PathValue("id"), submittedAlias)
 	if err != nil {
 		if errors.Is(err, service.ErrMediaNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 
-		current, getErr := h.mediaService.GetByID(c.Params("id"))
+		current, getErr := h.mediaService.GetByID(r.PathValue("id"))
 		if getErr != nil {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
 
-		detail := h.buildMediaDetail(current, c.Locals("I18n"))
+		detail := h.buildMediaDetail(current, translatorOf(r))
 		detail.Alias = submittedAlias
 		if errors.Is(err, service.ErrAliasAlreadyExists) {
-			detail.ErrorMsg = translate(c, "media.errors.alias_exists")
+			detail.ErrorMsg = translate(r, "media.errors.alias_exists")
 		} else if errors.Is(err, service.ErrInvalidAlias) {
-			detail.ErrorMsg = translate(c, "media.errors.invalid_alias")
+			detail.ErrorMsg = translate(r, "media.errors.invalid_alias")
 		} else {
-			detail.ErrorMsg = translate(c, "media.errors.alias_update_failed")
+			detail.ErrorMsg = translate(r, "media.errors.alias_update_failed")
 		}
 
-		return Render(c, "partials/media-show-content", fiber.Map{
+		return render(w, r, "partials/media-show-content", map[string]any{
 			"Media": detail,
 		})
 	}
 
-	return h.render(c, "partials/media-show", fiber.Map{
+	return h.render(w, r, "partials/media-show", map[string]any{
 		"MediaList": h.mediaSidebar(0, item.ID),
-		"Media":     h.buildMediaDetail(item, c.Locals("I18n")),
+		"Media":     h.buildMediaDetail(item, translatorOf(r)),
 	})
 }
 
-func (h *mediaHandler) Delete(c *fiber.Ctx) error {
-	if err := h.mediaService.Delete(c.UserContext(), c.Params("id")); err != nil {
+func (h *mediaHandler) Delete(w http.ResponseWriter, r *http.Request) error {
+	if err := h.mediaService.Delete(r.Context(), r.PathValue("id")); err != nil {
 		if errors.Is(err, service.ErrMediaNotFound) {
-			return c.SendStatus(fiber.StatusNotFound)
+			SendStatus(w, http.StatusNotFound)
+			return nil
 		}
-		return fiber.ErrInternalServerError
+		return errInternalServerError
 	}
 
-	c.Set("HX-Push-Url", "/admin/media")
-	return h.render(c, "partials/media-index", fiber.Map{
+	w.Header().Set("HX-Push-Url", "/admin/media")
+	return h.render(w, r, "partials/media-index", map[string]any{
 		"MediaList": h.mediaSidebar(0, ""),
 	})
 }
 
-func (h *mediaHandler) ServePending(c *fiber.Ctx) error {
-	reader, meta, err := h.mediaService.OpenPendingUpload(c.UserContext(), c.Params("token"))
+func (h *mediaHandler) ServePending(w http.ResponseWriter, r *http.Request) error {
+	reader, meta, err := h.mediaService.OpenPendingUpload(r.Context(), r.PathValue("token"))
 	if err != nil {
-		return c.SendStatus(fiber.StatusNotFound)
+		SendStatus(w, http.StatusNotFound)
+		return nil
 	}
 
-	c.Set(fiber.HeaderContentType, meta.ContentType)
-	if meta.Size > 0 {
-		c.Set(fiber.HeaderContentLength, strconv.FormatInt(meta.Size, 10))
-	}
-
-	return c.SendStream(reader, int(meta.Size))
+	sendMedia(w, r, reader, meta.ContentType, meta.Size)
+	return nil
 }
 
 func (h *mediaHandler) Serve(w http.ResponseWriter, r *http.Request) {
@@ -601,9 +593,9 @@ func (h *mediaHandler) buildPendingDuplicate(ctx context.Context, pending *servi
 	}
 }
 
-func (h *mediaHandler) buildUploadForm(c *fiber.Ctx, form mediaUploadFormData) mediaUploadFormData {
+func (h *mediaHandler) buildUploadForm(r *http.Request, form mediaUploadFormData) mediaUploadFormData {
 	defaultStorageID := h.optionService.GetDefaultStorageID()
-	form.Storages = h.buildStorageOptions(c, defaultStorageID, firstNonEmpty(form.SelectedStorage, form.StorageID, defaultStorageID))
+	form.Storages = h.buildStorageOptions(r, defaultStorageID, firstNonEmpty(form.SelectedStorage, form.StorageID, defaultStorageID))
 	if len(form.Storages) > 0 && firstNonEmpty(form.SelectedStorage, form.StorageID) == "" {
 		form.StorageID = form.Storages[0].ID
 		form.SelectedStorage = form.Storages[0].ID
@@ -611,7 +603,7 @@ func (h *mediaHandler) buildUploadForm(c *fiber.Ctx, form mediaUploadFormData) m
 	return form
 }
 
-func (h *mediaHandler) buildStorageOptions(c *fiber.Ctx, defaultStorageID, selectedStorageID string) []mediaStorageOption {
+func (h *mediaHandler) buildStorageOptions(r *http.Request, defaultStorageID, selectedStorageID string) []mediaStorageOption {
 	storages := h.storageService.GetAll()
 	options := make([]mediaStorageOption, 0, len(storages))
 
@@ -620,7 +612,7 @@ func (h *mediaHandler) buildStorageOptions(c *fiber.Ctx, defaultStorageID, selec
 			ID:         storage.ID,
 			Name:       storage.Name,
 			Type:       storage.Type,
-			TypeLabel:  storageTypeLabel(c, storage.Type),
+			TypeLabel:  storageTypeLabel(r, storage.Type),
 			IsDefault:  storage.ID == defaultStorageID,
 			IsSelected: storage.ID == selectedStorageID,
 		})
@@ -677,26 +669,26 @@ func (h *mediaHandler) directURL(item models.Media) string {
 	return url
 }
 
-func (h *mediaHandler) mediaUploadErrorMessage(c *fiber.Ctx, err error) string {
+func (h *mediaHandler) mediaUploadErrorMessage(r *http.Request, err error) string {
 	switch {
 	case errors.Is(err, service.ErrAliasAlreadyExists):
-		return translate(c, "media.errors.alias_exists")
+		return translate(r, "media.errors.alias_exists")
 	case errors.Is(err, service.ErrInvalidAlias):
-		return translate(c, "media.errors.invalid_alias")
+		return translate(r, "media.errors.invalid_alias")
 	case errors.Is(err, service.ErrUnsupportedMediaType):
-		return translate(c, "media.errors.unsupported_type")
+		return translate(r, "media.errors.unsupported_type")
 	case errors.Is(err, service.ErrLocalStorageImageUploadTooLarge):
-		return h.localStorageFileTooLargeMessage(c)
+		return h.localStorageFileTooLargeMessage(r)
 	case errors.Is(err, service.ErrStorageNotFound):
-		return translate(c, "media.errors.invalid_storage")
+		return translate(r, "media.errors.invalid_storage")
 	case errors.Is(err, service.ErrPendingUploadMissing):
-		return translate(c, "media.errors.pending_missing")
+		return translate(r, "media.errors.pending_missing")
 	default:
-		return translate(c, "media.errors.upload_failed")
+		return translate(r, "media.errors.upload_failed")
 	}
 }
 
-func (h *mediaHandler) localStorageFileTooLargeMessage(c *fiber.Ctx) string {
+func (h *mediaHandler) localStorageFileTooLargeMessage(r *http.Request) string {
 	limitMB := service.DefaultLocalStorageImageUploadLimitMB
 	if h != nil && h.optionService != nil {
 		limitMB = h.optionService.GetLocalStorageImageUploadLimitMB()
@@ -704,8 +696,8 @@ func (h *mediaHandler) localStorageFileTooLargeMessage(c *fiber.Ctx) string {
 
 	return fmt.Sprintf(
 		"%s %s %d MB.",
-		translate(c, "media.errors.file_too_large"),
-		translate(c, "media.errors.file_too_large_limit"),
+		translate(r, "media.errors.file_too_large"),
+		translate(r, "media.errors.file_too_large_limit"),
 		limitMB,
 	)
 }
@@ -731,20 +723,20 @@ func sniffMedia(file io.Reader) (io.Reader, string, error) {
 	return io.MultiReader(bytes.NewReader(head[:n]), file), detected, nil
 }
 
-func (h *mediaHandler) render(c *fiber.Ctx, partial string, data fiber.Map) error {
+func (h *mediaHandler) render(w http.ResponseWriter, r *http.Request, partial string, data map[string]any) error {
 	layouts := []string{"layouts/media", "layouts/admin"}
-	if isMediaContentSwap(c) {
+	if isMediaContentSwap(r) {
 		partial = "partials/htmx/" + strings.TrimPrefix(partial, "partials/")
 		layouts = []string{}
 	}
 
-	return Render(c, partial, data, layouts...)
+	return render(w, r, partial, data, layouts...)
 }
 
-func isMediaContentSwap(c *fiber.Ctx) bool {
-	return c.Get("HX-Request") == "true" && c.Get("HX-Target") == "media-content"
+func isMediaContentSwap(r *http.Request) bool {
+	return r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "media-content"
 }
 
-func wantsMediaUploadJSON(c *fiber.Ctx) bool {
-	return c.Get("X-Umono-Media-Upload") == "true"
+func wantsMediaUploadJSON(r *http.Request) bool {
+	return r.Header.Get("X-Umono-Media-Upload") == "true"
 }

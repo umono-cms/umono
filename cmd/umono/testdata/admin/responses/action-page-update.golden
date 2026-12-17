@@ -1,0 +1,310 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<main id="editor-area" class="flex-1 flex overflow-hidden">
+  <div class="flex-1 flex flex-col border-r border-neutral-700/50">
+    <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-semibold text-neutral-200">About us</h2>
+          <p class="text-xs text-neutral-500 mt-0.5">Last modified: just now</p>
+        </div>
+        <div class="flex items-center gap-2">
+          
+          <a href="/about-us" target="_blank" rel="noopener" class="text-xs text-neutral-400 hover:text-neutral-200 transition-colors">View page</a>
+          
+          <label class="flex items-center gap-2 cursor-pointer">
+            <span class="text-xs text-neutral-500">Enabled</span>
+            <div class="relative">
+              <input id="enabled-checkbox" type="checkbox" name="enabled" form="editor-form" value="1" class="sr-only peer">
+              <div class="w-9 h-5 bg-neutral-700 rounded-full peer peer-checked:bg-purple-600 transition-colors"></div>
+              <div class="absolute left-0.5 top-0.5 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-4"></div>
+            </div>
+          </label>
+          <button 
+            id="editor-submit-button"
+            type="submit"
+            form="editor-form"
+            class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+            hx-disabled-elt="#name,#content,#editor-submit-button,#editor-delete-button,#slug,#enabled-checkbox,#layout"
+          >
+            <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+              </svg>
+              <span>Save</span>
+            </span>
+            <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+                <span class="h-4 w-4">
+                  <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+                </span>
+            </span>
+          </button>
+          
+          <button 
+            id="editor-delete-button"
+            class="p-2 rounded-xl hover:bg-red-500/10 text-neutral-500 hover:text-red-400 transition-colors cursor-pointer"
+            hx-delete="/admin/site-pages/3"
+            hx-disabled-elt="#name,#content,#editor-submit-button,#editor-delete-button,#slug,#enabled-checkbox,#layout"
+            hx-confirm="This page will be permanently deleted. This action cannot be undone. Continue?"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+            </svg>
+          </button>
+          
+        </div>
+      </div>
+    </header>
+    <form id="editor-form" class="flex-1 flex flex-col overflow-hidden p-6 space-y-4"
+        hx-put="/admin/site-pages/3"
+        hx-target="#editor-area"
+        hx-swap="outerHTML"
+        hx-indicator="#editor-submit-button">
+        
+      <input type="hidden" name="id" value="3">
+      <div class="grid grid-cols-2 gap-4">
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-neutral-300 ml-1" for="name">Name</label>
+          <input 
+            class="w-full bg-neutral-900/50 border text-neutral-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-4 transition-all duration-200 placeholder:text-neutral-600 border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10" 
+            type="text" 
+            id="name" 
+            name="name"
+            value="About us"
+            
+            placeholder="New Page"
+          >
+          
+        </div>
+        <div class="space-y-2">
+          <label class="text-sm font-medium text-neutral-300 ml-1" for="slug">Slug</label>
+          <div class="flex">
+            <span class="inline-flex items-center px-3 bg-neutral-800 border border-r-0 rounded-l-xl text-neutral-500 text-sm border-neutral-700">/</span>
+            <input 
+              class="flex-1 bg-neutral-900/50 border text-neutral-200 rounded-r-xl px-4 py-2.5 text-sm outline-none focus:ring-4  transition-all duration-200 placeholder:text-neutral-600 border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10" 
+              type="text" 
+              id="slug" 
+              name="slug"
+              value="about-us"
+              placeholder="page-slug"
+            >
+          </div>
+          
+        </div>
+      </div>
+      <div class="space-y-2">
+  <label class="text-sm font-medium text-neutral-300 ml-1" for="layout">Layout</label>
+  <input type="hidden" name="current" value="">
+  <select
+    id="layout"
+    name="layout"
+    class="w-full bg-neutral-900/50 border text-neutral-200 rounded-xl px-4 py-2.5 text-sm outline-none focus:ring-4 transition-all duration-200 border-neutral-700 focus:border-purple-500/50 focus:ring-purple-500/10"
+    hx-get="/admin/site-pages/layout-info"
+    hx-trigger="change"
+    hx-target="#layout-info"
+    hx-swap="innerHTML"
+    hx-include="[name='current']"
+    hx-disinherit="hx-confirm"
+    hx-on:change="htmx.trigger('#content', 'layout-changed')"
+  >
+    <option value="">No layout</option>
+    
+  </select>
+  <div id="layout-info">
+</div>
+</div>
+
+      
+
+      <div class="flex-1 flex flex-col space-y-2 min-h-0">
+        <label class="text-sm font-medium text-neutral-300 ml-1" for="content">Content</label>
+        <textarea 
+          class="flex-1 w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-lg outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200 placeholder:text-neutral-600 resize-none" 
+          style="font-family: 'Ioveska', monospace;"
+          id="content" 
+          name="content"
+          placeholder="# Hello"
+          hx-post="/admin/site-pages/preview"
+          hx-trigger="keyup changed delay:750ms, layout-changed"
+          hx-target="#editor-diagnostics"
+          hx-swap="innerHTML"
+          hx-indicator="this"
+          ># About us</textarea>
+        <div id="editor-diagnostics" class="max-h-40 overflow-auto"></div>
+      </div>
+    </form>
+  </div>
+  <div class="w-[50%] flex flex-col bg-neutral-950/50">
+    <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-medium text-neutral-400">Preview</h3>
+        <div class="flex items-center gap-1 text-xs text-neutral-600">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Live</span>
+        </div>
+      </div>
+    </header>
+    <div id="preview-content" class="flex-1 overflow-auto"></div>
+    <script>
+      setPreviewContent("\u003ch1\u003eAbout us\u003c/h1\u003e")
+    </script>
+  </div>
+</main>
+
+<ul id="site-page-ul" class="space-y-1">
+  
+    <li>
+  <a 
+    href="/admin/site-pages/2"
+    class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-neutral-700/30 transition-colors "
+    hx-get="/admin/site-pages/2/editor"
+    hx-target="#editor-area"
+    hx-swap="outerHTML"
+    hx-push-url="/admin/site-pages/2"
+    hx-disabled-elt="#content,#name,#slug,#logout-button"
+  >
+    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+    <span class="text-sm truncate">Home</span>
+    <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </a>
+</li>
+
+  
+    <li>
+  <a 
+    href="/admin/site-pages/3"
+    class="flex items-center gap-3 px-3 py-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300"
+    hx-get="/admin/site-pages/3/editor"
+    hx-target="#editor-area"
+    hx-swap="outerHTML"
+    hx-push-url="/admin/site-pages/3"
+    hx-disabled-elt="#content,#name,#slug,#logout-button"
+  >
+    <span class="w-2 h-2 rounded-full"></span>
+    <span class="text-sm truncate">About us</span>
+    <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </a>
+</li>
+
+  
+  
+</ul>
+
+<ul id="component-ul" class="space-y-1">
+  
+    <li>
+  <a 
+    href="/admin/components/1"
+    class="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-neutral-700/30 transition-colors "
+    hx-get="/admin/components/1/editor"
+    hx-target="#editor-area"
+    hx-swap="outerHTML"
+    hx-push-url="/admin/components/1"
+    hx-disabled-elt="#content,#name,#logout-button"
+  >
+    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+    <span class="text-sm text-neutral-400 truncate">GREETING</span>
+    <span class="hidden [.htmx-request_&]:inline-block h-4 w-4 text-white ml-auto shrink-0">
+      <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+    </span>
+  </a>
+</li>
+
+
+  
+  
+</ul>
+

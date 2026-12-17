@@ -9,14 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
-	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -28,7 +24,7 @@ const backslash = "\\"
 
 // newCurrentPreviewTestApp builds the app of the editor's preview. It holds
 // no contract record and no 404 page: only the pages of the tests.
-func newCurrentPreviewTestApp(t *testing.T) (*fiber.App, *service.SitePageService) {
+func newCurrentPreviewTestApp(t *testing.T) (http.Handler, *service.SitePageService) {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -66,20 +62,17 @@ func newCurrentPreviewTestApp(t *testing.T) (*fiber.App, *service.SitePageServic
 	)
 	sps.SetPageThemes(ts)
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
-
-	app := fiber.New(fiber.Config{Views: engine})
+	mux := http.NewServeMux()
 
 	ph := NewPreviewHandler(sps, cs)
-	app.Post("/admin/site-pages/preview", ph.RenderSitePagePreview)
-	app.Post("/admin/components/preview", ph.RenderComponentPreview)
+	mux.Handle("POST /admin/site-pages/preview", Func(ph.RenderSitePagePreview))
+	mux.Handle("POST /admin/components/preview", Func(ph.RenderComponentPreview))
 
 	sph := NewSitePageHandler(sps, cs, ts)
-	app.Post("/admin/site-pages", sph.Create)
-	app.Put("/admin/site-pages", sph.Update)
+	mux.Handle("POST /admin/site-pages", Func(sph.Create))
+	mux.Handle("PUT /admin/site-pages", Func(sph.Update))
 
-	return app, sps
+	return mux, sps
 }
 
 // autoLink returns the Compono source of a LINK whose current is resolved
@@ -100,15 +93,12 @@ func markedLink(body, url string) bool {
 
 // formRequest sends the form to the app with the method and returns the body
 // of the response.
-func formRequest(t *testing.T, app *fiber.App, method, path string, form url.Values) string {
+func formRequest(t *testing.T, app http.Handler, method, path string, form url.Values) string {
 	t.Helper()
 	req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("io.ReadAll() error = %v", err)

@@ -1,19 +1,18 @@
 package middleware
 
-import "github.com/gofiber/fiber/v2"
+import (
+	"net/http"
 
-func OnlyHTMX() fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		if c.Get("HX-Request") != "true" {
-			return c.SendStatus(fiber.StatusNotFound)
+	"github.com/umono-cms/umono/internal/handler"
+)
+
+// OnlyHTMX answers the requests that do not come from htmx with 404.
+func OnlyHTMX(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("HX-Request") != "true" {
+			handler.SendStatus(w, http.StatusNotFound)
+			return
 		}
-		return c.Next()
-	}
-}
-
-func HTMXContext() fiber.Handler {
-	return func(c *fiber.Ctx) error {
-		c.Locals("IsHTMX", c.Get("HX-Request") == "true")
-		return c.Next()
-	}
+		next.ServeHTTP(w, r)
+	})
 }

@@ -10,14 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gofiber/fiber/v2"
-	"github.com/gofiber/template/html/v2"
-	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
-	"github.com/umono-cms/umono/internal/view"
 	"gorm.io/gorm"
 )
 
@@ -44,7 +40,7 @@ func pageContract(t *testing.T) string {
 	return text[i+len(start) : j]
 }
 
-func newBindingTestApp(t *testing.T) (*fiber.App, *gorm.DB, models.Contract) {
+func newBindingTestApp(t *testing.T) (http.Handler, *gorm.DB, models.Contract) {
 	t.Helper()
 
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -106,26 +102,20 @@ func newBindingTestApp(t *testing.T) (*fiber.App, *gorm.DB, models.Contract) {
 
 	h := NewSitePageHandler(sps, cs, ts)
 
-	engine := html.NewFileSystem(http.FS(umono.Views()), ".html")
-	engine.AddFunc("t", view.Translate)
+	mux := http.NewServeMux()
+	mux.Handle("POST /admin/site-pages", Func(h.Create))
+	mux.Handle("GET /admin/site-pages/layout-info", Func(h.LayoutInfo))
+	mux.Handle("POST /admin/options/not-found-page-option", Func(h.SaveNotFoundPage))
 
-	app := fiber.New(fiber.Config{Views: engine})
-	app.Post("/admin/site-pages", h.Create)
-	app.Get("/admin/site-pages/layout-info", h.LayoutInfo)
-	app.Post("/admin/options/not-found-page-option", h.SaveNotFoundPage)
-
-	return app, db, rec
+	return mux, db, rec
 }
 
-func formPost(t *testing.T, app *fiber.App, path string, form url.Values) (*http.Response, string) {
+func formPost(t *testing.T, app http.Handler, path string, form url.Values) (*http.Response, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatalf("io.ReadAll() error = %v", err)
@@ -196,10 +186,7 @@ func TestLayoutInfoListsTheParameters(t *testing.T) {
 	layout := fmt.Sprintf("%d:page", rec.ID)
 	req := httptest.NewRequest(http.MethodGet, "/admin/site-pages/layout-info?layout="+url.QueryEscape(layout), nil)
 	req.Header.Set("HX-Request", "true")
-	resp, err := app.Test(req)
-	if err != nil {
-		t.Fatalf("app.Test() error = %v", err)
-	}
+	resp := serveHandler(app, req)
 	if got, want := resp.StatusCode, http.StatusOK; got != want {
 		t.Fatalf("resp.StatusCode = %d, want %d", got, want)
 	}

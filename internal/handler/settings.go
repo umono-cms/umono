@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"net/http"
 	"path"
 
-	"github.com/gofiber/fiber/v2"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/view"
 )
@@ -26,20 +26,22 @@ func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, 
 	}
 }
 
-func (h *settingsHandler) Index(c *fiber.Ctx) error {
+func (h *settingsHandler) Index(w http.ResponseWriter, r *http.Request) error {
 	menuItems := h.settingsService.MenuItems()
 	if len(menuItems) == 0 {
-		return c.SendStatus(fiber.StatusOK)
+		SendStatus(w, http.StatusOK)
+		return nil
 	}
 
-	return c.Redirect("/admin/settings/" + menuItems[0].Slug)
+	Redirect(w, "/admin/settings/"+menuItems[0].Slug, http.StatusFound)
+	return nil
 }
 
-func (h *settingsHandler) Render404Page(c *fiber.Ctx) error {
+func (h *settingsHandler) Render404Page(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/settings-404-page"
 	layouts := []string{"layouts/settings", "layouts/admin"}
 
-	if isSettingsContentSwap(c) {
+	if isSettingsContentSwap(r) {
 		partial = "partials/htmx/settings-404-page"
 		layouts = []string{}
 	}
@@ -49,52 +51,52 @@ func (h *settingsHandler) Render404Page(c *fiber.Ctx) error {
 	if err == nil {
 		title, content = page.Name, page.Content
 	}
-	defaultTitle, defaultContent := localizedNotFoundDefaults(c)
+	defaultTitle, defaultContent := localizedNotFoundDefaults(r)
 
 	previewContent := content
 	if content == "" && page.ContractID == nil {
 		previewContent = defaultContent
 	}
 
-	output, diagnostics := sitePagePreviewBound(c.UserContext(), h.sitePageService, 0, previewContent, page.ContractID, page.LayoutID)
-	return Render(c, partial, fiber.Map{
-		"SettingsUl":     h.settingsUl(c, path.Base(c.Path())),
+	output, diagnostics := sitePagePreviewBound(r.Context(), h.sitePageService, 0, previewContent, page.ContractID, page.LayoutID)
+	return render(w, r, partial, map[string]any{
+		"SettingsUl":     h.settingsUl(r, path.Base(r.URL.Path)),
 		"DefaultTitle":   defaultTitle,
 		"DefaultContent": defaultContent,
 		"Title":          title,
 		"Content":        content,
 		"Output":         output,
 		"Diagnostics":    diagnostics,
-		"Layout":         layoutField(c.Locals("I18n"), h.themeService, page, bindingString(page.ContractID, page.LayoutID)),
+		"Layout":         layoutField(translatorOf(r), h.themeService, page, bindingString(page.ContractID, page.LayoutID)),
 	}, layouts...)
 }
 
-func (h *settingsHandler) RenderRobotsTxt(c *fiber.Ctx) error {
+func (h *settingsHandler) RenderRobotsTxt(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/settings-robots-txt"
 	layouts := []string{"layouts/settings", "layouts/admin"}
 
-	if isSettingsContentSwap(c) {
+	if isSettingsContentSwap(r) {
 		partial = "partials/htmx/settings-robots-txt"
 		layouts = []string{}
 	}
 
-	return Render(c, partial, fiber.Map{
-		"SettingsUl": h.settingsUl(c, path.Base(c.Path())),
+	return render(w, r, partial, map[string]any{
+		"SettingsUl": h.settingsUl(r, path.Base(r.URL.Path)),
 		"Content":    h.optionService.GetRobotsTxt(),
 	}, layouts...)
 }
 
-func (h *settingsHandler) RenderGeneral(c *fiber.Ctx) error {
+func (h *settingsHandler) RenderGeneral(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/settings-general"
 	layouts := []string{"layouts/settings", "layouts/admin"}
 
-	if isSettingsContentSwap(c) {
+	if isSettingsContentSwap(r) {
 		partial = "partials/htmx/settings-general"
 		layouts = []string{}
 	}
 
-	return Render(c, partial, fiber.Map{
-		"SettingsUl": h.settingsUl(c, path.Base(c.Path())),
+	return render(w, r, partial, map[string]any{
+		"SettingsUl": h.settingsUl(r, path.Base(r.URL.Path)),
 		"Language":   h.optionService.GetLanguage(),
 		"Languages":  h.optionService.SupportedLanguages(),
 		"SiteURL":    h.optionService.GetSiteURL(),
@@ -102,23 +104,23 @@ func (h *settingsHandler) RenderGeneral(c *fiber.Ctx) error {
 	}, layouts...)
 }
 
-func (h *settingsHandler) RenderAbout(c *fiber.Ctx) error {
+func (h *settingsHandler) RenderAbout(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/settings-about"
 	layouts := []string{"layouts/settings", "layouts/admin"}
 
-	if isSettingsContentSwap(c) {
+	if isSettingsContentSwap(r) {
 		partial = "partials/htmx/settings-about"
 		layouts = []string{}
 	}
 
-	return Render(c, partial, fiber.Map{
-		"SettingsUl": h.settingsUl(c, path.Base(c.Path())),
+	return render(w, r, partial, map[string]any{
+		"SettingsUl": h.settingsUl(r, path.Base(r.URL.Path)),
 	}, layouts...)
 }
 
-func (h *settingsHandler) settingsUl(c *fiber.Ctx, activeSlug string) []view.SettingsLi {
+func (h *settingsHandler) settingsUl(r *http.Request, activeSlug string) []view.SettingsLi {
 	ul := []view.SettingsLi{}
-	translator, _ := c.Locals("I18n").(interface{ T(string) string })
+	translator := translatorOf(r)
 	for _, mi := range h.settingsService.MenuItems() {
 		title := mi.TitleKey
 		if translator != nil {
@@ -134,12 +136,12 @@ func (h *settingsHandler) settingsUl(c *fiber.Ctx, activeSlug string) []view.Set
 	return ul
 }
 
-func isSettingsContentSwap(c *fiber.Ctx) bool {
-	if c.Get("HX-Request") != "true" {
+func isSettingsContentSwap(r *http.Request) bool {
+	if r.Header.Get("HX-Request") != "true" {
 		return false
 	}
 
-	switch c.Get("HX-Target") {
+	switch r.Header.Get("HX-Target") {
 	case "settings-content", "settings-general-content", "settings-404-page-content", "settings-robots-txt-content", "settings-about-content", "settings-storage-content", "settings-themes-content", "settings-theme-pages-content":
 		return true
 	default:
