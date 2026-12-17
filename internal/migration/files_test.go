@@ -32,6 +32,7 @@ var forbiddenImports = []string{
 	"io/ioutil",     // It reaches the file system, and a migration changes only the database.
 	"path/filepath", // It reaches the file system, and a migration changes only the database.
 	"syscall",       // It reaches the file system, and a migration changes only the database.
+	"embed",         // A file embedded with //go:embed does not enter the hash of the migration.
 }
 
 // allowedImports are the packages outside the standard library that a
