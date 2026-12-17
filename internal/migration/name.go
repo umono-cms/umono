@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // nameRegexp matches the name of a migration: the version of the release it
@@ -49,4 +50,26 @@ func (p position) less(q position) bool {
 		return p.patch < q.patch
 	}
 	return p.number < q.number
+}
+
+// nameOfFile returns the name of the migration that the file with the given
+// base name holds: the base name without its extension and with its first
+// underscore replaced by a slash, as in v0.12.0/0-favicon for
+// v0.12.0_0-favicon.go.
+func nameOfFile(base string) string {
+	return strings.Replace(strings.TrimSuffix(base, ".go"), "_", "/", 1)
+}
+
+// isMigrationFile reports whether the file with the given base name is a
+// migration file: a Go file whose name, without its extension and with its
+// first underscore replaced by a slash, is the name of a migration, as in
+// v0.12.0_0-favicon.go for the migration v0.12.0/0-favicon. The files of the
+// tests are not migration files.
+func isMigrationFile(base string) bool {
+	if !strings.HasSuffix(base, ".go") || strings.HasSuffix(base, "_test.go") {
+		return false
+	}
+
+	_, err := parsePosition(nameOfFile(base))
+	return err == nil
 }

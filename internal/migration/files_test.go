@@ -59,21 +59,6 @@ func forbiddenImport(path string) bool {
 	return false
 }
 
-// isMigrationFile reports whether the file with the given base name is a
-// migration file: a Go file whose name, without its extension and with its
-// first underscore replaced by a slash, is the name of a migration, as in
-// v0.12.0_0-favicon.go for the migration v0.12.0/0-favicon. The files of the
-// tests are not migration files.
-func isMigrationFile(base string) bool {
-	if !strings.HasSuffix(base, ".go") || strings.HasSuffix(base, "_test.go") {
-		return false
-	}
-
-	name := strings.Replace(strings.TrimSuffix(base, ".go"), "_", "/", 1)
-	_, err := parsePosition(name)
-	return err == nil
-}
-
 // A checkedPackage is a package that has been parsed and type checked. The
 // standard field holds the packages of the standard library, by import path.
 type checkedPackage struct {
