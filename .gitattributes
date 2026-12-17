@@ -1,0 +1,3 @@
+# The hash of a migration is taken from the bytes of its file, so the files keep
+# LF line endings on every machine.
+internal/migration/*.go text eol=lf

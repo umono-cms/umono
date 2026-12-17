@@ -1,4 +1,5 @@
 {
+  "migrations": {},
   "min_cli_version": "0.4.0",
   "theme_api_current": 2,
   "theme_api_min": 1
