@@ -66,6 +66,24 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: go run ./internal/release/themeapirange "$TAG"
 
+  # A published migration is not removed and does not change, and a new one
+  # carries the version of the tag. The check reads the umono.json committed
+  # at the tags, so it needs every tag. It runs with read access only.
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Check the migrations against the earlier tags
+        env:
+          TAG: ${{ github.ref_name }}
+        run: go run ./internal/release/migrationcheck tag "$TAG"
+
   # Builds the archives with read access only. Nothing that runs here can
   # open a release or upload a file.
   build:
@@ -166,7 +184,7 @@ jobs:
   # the owner signs checksums.txt, uploads the signature and publishes it.
   release:
     runs-on: ubuntu-latest
-    needs: [test, tag, theme-api-range, build]
+    needs: [test, tag, theme-api-range, migrations, build]
     permissions:
       contents: write
     steps:

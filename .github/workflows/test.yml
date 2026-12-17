@@ -25,6 +25,25 @@ jobs:
           go-version-file: go.mod
       - run: go test ./...
 
+  # A published migration is not removed and does not change, and a new one
+  # carries a version that the target branch can still release. The check
+  # reads the umono.json committed at every tag, so it needs every tag. On a
+  # push the target is the branch itself.
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Check the migrations against the tags
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+        run: go run ./internal/release/migrationcheck branch "$TARGET"
+
   e2e:
     runs-on: ubuntu-latest
     steps:
