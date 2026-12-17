@@ -26,6 +26,10 @@ import (
 	"gorm.io/gorm"
 )
 
+// maxLoginBodySize is the largest body POST /login reads. The login form is
+// two short fields.
+const maxLoginBodySize = 64 << 10
+
 // newApp migrates db, wires the services and handlers and registers the
 // routes. It does not listen.
 func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*fiber.App, error) {
@@ -176,8 +180,16 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		// request reuses. Services keep some of them in memory, for example
 		// the globals of the content compiler.
 		Immutable: true,
+		// The body is read when a handler reads it, not before the
+		// middlewares run, so a request without a session cannot make the
+		// server read or reserve its body. BodyLimit is not applied to a
+		// streamed body: middleware.BodyLimit and middleware.DeclaredBodyLimit
+		// apply it.
+		StreamRequestBody:            true,
+		DisablePreParseMultipartForm: true,
 	})
 
+	app.Use(middleware.CloseUnreadBody())
 	app.Use(func(c *fiber.Ctx) error {
 		c.Set("X-Powered-By", "Umono")
 		return c.Next()
@@ -203,7 +215,10 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 
 	admin.Get("/login", middleware.Guest(store), authHandler.RenderLogin)
 
-	adminProtected := admin.Group("/", middleware.Logged(store))
+	adminProtected := admin.Group("/",
+		middleware.Logged(store),
+		middleware.BodyLimit(service.LocalStorageImageUploadBodyLimitMB*1024*1024),
+	)
 
 	adminProtected.Get("/", adminHandler.Index)
 
@@ -412,7 +427,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		authHandler.Logout,
 	)
 
-	app.Post("/login", authHandler.Login)
+	app.Post("/login", middleware.DeclaredBodyLimit(maxLoginBodySize), authHandler.Login)
 	app.Get("/uploads/variants/*", mediaHandler.Serve)
 	app.Get("/uploads/:filename", mediaHandler.Serve)
 
