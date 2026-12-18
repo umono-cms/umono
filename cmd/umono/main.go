@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -31,6 +32,12 @@ var (
 )
 
 func main() {
+	// The check mode runs before the .env file is read, so it needs no
+	// credential and touches no admin secret.
+	if len(os.Args) > 1 && os.Args[1] == "check" {
+		os.Exit(runCheck(context.Background(), os.Stdout, os.Stderr))
+	}
+
 	if err := godotenv.Load(); err != nil {
 		panic("Error loading .env file!")
 	}
@@ -77,6 +84,10 @@ func main() {
 	log.Fatal(newServer(port, app).ListenAndServe())
 }
 
+// slowQueryThreshold is the duration above which GORM logs a query as slow.
+// Only tests change it.
+var slowQueryThreshold = 200 * time.Millisecond
+
 // openDB opens the SQLite database at path. GORM writes slow queries and
 // database errors to w, but not the expected "record not found" results of
 // First, Take and Last, which a new project returns at startup and while the
@@ -84,7 +95,7 @@ func main() {
 func openDB(path string, w io.Writer) (*gorm.DB, error) {
 	return gorm.Open(sqlite.Open(path), &gorm.Config{
 		Logger: logger.New(log.New(w, "\r\n", log.LstdFlags), logger.Config{
-			SlowThreshold:             200 * time.Millisecond,
+			SlowThreshold:             slowQueryThreshold,
 			LogLevel:                  logger.Warn,
 			IgnoreRecordNotFoundError: true,
 			Colorful:                  true,

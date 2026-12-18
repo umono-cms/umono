@@ -360,6 +360,41 @@ func (s *ThemeService) Broken(g models.ContractGroup) (theme.Broken, bool) {
 	return s.active.Broken(g)
 }
 
+// ActiveThemeFailure is an active theme that fails the checks of loading.
+type ActiveThemeFailure struct {
+	// Path is the install path under themes/ that active_themes names.
+	Path string
+	Err  error
+}
+
+// CheckActive runs the checks of loading that LoadActive runs (checkActive) on
+// every theme of active_themes, without loading it: it changes neither the
+// loaded nor the broken themes and writes nothing. It returns the themes that
+// fail, in the order of active_themes; a contract that active_themes cannot
+// parse is a failure of its theme. Only an unreadable active_themes is
+// returned as an error. The check mode of the binary uses it.
+func (s *ThemeService) CheckActive(ctx context.Context) ([]ActiveThemeFailure, error) {
+	s.activateMu.Lock()
+	defer s.activateMu.Unlock()
+
+	themes, err := s.themes.GetActiveThemes()
+	if err != nil {
+		return nil, err
+	}
+	failures := []ActiveThemeFailure{}
+	for _, t := range themes {
+		ref, err := models.ParseContractRef(t.ContractID)
+		if err != nil {
+			failures = append(failures, ActiveThemeFailure{Path: t.Path, Err: err})
+			continue
+		}
+		if _, err := s.checkActive(ref, t.Path); err != nil {
+			failures = append(failures, ActiveThemeFailure{Path: t.Path, Err: err})
+		}
+	}
+	return failures, nil
+}
+
 // loadActive runs the checks of activation that need no network on the
 // active theme of ref at path: the package checks, the contract of
 // built.toml against active_themes and contract.toml against the stored
