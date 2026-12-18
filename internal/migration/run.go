@@ -14,10 +14,17 @@ import (
 // every later version of Umono can read the record.
 const createTable = "CREATE TABLE IF NOT EXISTS migrations (name TEXT NOT NULL PRIMARY KEY)"
 
-// Run applies the pending migrations of Umono. It refuses a database whose
-// record has a name that the binary does not know, or that skips a migration,
-// and then runs nothing.
+// Run applies the pending migrations of Umono. A database without a record of
+// the applied migrations is handled first by adopt: an empty one gets every
+// migration, one of v0.10 gets only the baseline in its record, and an older
+// one is refused unchanged. Run refuses a database whose record has a name
+// that the binary does not know, or that skips a migration, and then runs
+// nothing.
 func Run(ctx context.Context, db *sql.DB) error {
+	if err := adopt(ctx, db); err != nil {
+		return err
+	}
+
 	return run(ctx, db, registered)
 }
 

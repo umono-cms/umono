@@ -224,7 +224,7 @@ func TestOpenDBKeepsTheDatesOfMattnSQLite3(t *testing.T) {
 }
 
 // A binary refuses a database whose record has a migration it does not know,
-// before AutoMigrate changes the database.
+// before a migration changes the database.
 func TestNewAppRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, kv := range []struct{ key, value string }{
@@ -276,5 +276,100 @@ func TestNewAppRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 			names = append(names, table.Name)
 		}
 		t.Errorf("tables = %v, want only the migrations table", names)
+	}
+}
+
+// newApp sets up an empty database with the migrations: the record holds the
+// baseline and the database has the 404 system page.
+func TestNewAppSetsUpAnEmptyDatabase(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, kv := range []struct{ key, value string }{
+		{credentials.HashedUsernameEnvKey, testAdminUsername},
+		{credentials.HashedPasswordEnvKey, testAdminPassword},
+	} {
+		h, err := credentials.Hash(kv.value)
+		if err != nil {
+			t.Fatalf("hash %s: %v", kv.key, err)
+		}
+		t.Setenv(kv.key, credentials.Encode(h))
+	}
+	t.Setenv("SESSION_DRIVER", "")
+
+	db, err := openDB("umono.db", io.Discard)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+
+	if _, err := newApp(db, newTestSecret(t), "", theme.RegistryURL); err != nil {
+		t.Fatalf("new app: %v", err)
+	}
+
+	var baseline int64
+	if err := db.Raw("SELECT COUNT(*) FROM migrations WHERE name = ?", "v0.11.0/0-baseline").Scan(&baseline).Error; err != nil {
+		t.Fatalf("read the migrations table: %v", err)
+	}
+	if baseline != 1 {
+		t.Errorf("the record has the baseline %d times, want once", baseline)
+	}
+
+	var pages int64
+	if err := db.Model(&models.SitePage{}).Where("system_key = ?", models.NotFoundSystemKey).Count(&pages).Error; err != nil {
+		t.Fatalf("count the 404 pages: %v", err)
+	}
+	if pages != 1 {
+		t.Errorf("404 pages = %d, want 1", pages)
+	}
+}
+
+// newApp refuses a database of a version before v0.10 without changing it,
+// and tells where the docs say how to move to v0.10.
+func TestNewAppRefusesADatabaseBeforeV010(t *testing.T) {
+	t.Chdir(t.TempDir())
+	for _, kv := range []struct{ key, value string }{
+		{credentials.HashedUsernameEnvKey, testAdminUsername},
+		{credentials.HashedPasswordEnvKey, testAdminPassword},
+	} {
+		h, err := credentials.Hash(kv.value)
+		if err != nil {
+			t.Fatalf("hash %s: %v", kv.key, err)
+		}
+		t.Setenv(kv.key, credentials.Encode(h))
+	}
+	t.Setenv("SESSION_DRIVER", "")
+
+	db, err := openDB("umono.db", io.Discard)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+
+	// The tables of v0.5, the oldest version that the docs know.
+	for _, statement := range []string{
+		"CREATE TABLE components (id integer PRIMARY KEY AUTOINCREMENT, name text, content text, last_modified_at datetime)",
+		"CREATE TABLE pages (id integer PRIMARY KEY AUTOINCREMENT, name text, slug text, content text, last_modified_at datetime, enabled numeric)",
+	} {
+		if err := db.Exec(statement).Error; err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+
+	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	if err == nil {
+		t.Fatal("new app: want an error")
+	}
+	if app != nil {
+		t.Error("new app returned an app with an error")
+	}
+	for _, want := range []string{"before v0.10", "https://docs.umono.dev/upgrading/before-v0-10/"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("new app error = %q, want it to contain %q", err, want)
+		}
+	}
+
+	var tables []string
+	if err := db.Raw("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite%' ORDER BY name").Scan(&tables).Error; err != nil {
+		t.Fatalf("read the tables: %v", err)
+	}
+	if len(tables) != 2 || tables[0] != "components" || tables[1] != "pages" {
+		t.Errorf("tables = %v, want only components and pages", tables)
 	}
 }

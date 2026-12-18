@@ -1,5 +1,7 @@
 {
-  "migrations": {},
+  "migrations": {
+    "v0.11.0/0-baseline": "d2e514106cdb3ca66e7073660f10db061e100eb0f3d22f2226f2d0038d9fe085"
+  },
   "min_cli_version": "0.4.0",
   "theme_api_current": 2,
   "theme_api_min": 1

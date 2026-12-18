@@ -14,7 +14,6 @@ import (
 	"github.com/umono-cms/umono/internal/handler/middleware"
 	"github.com/umono-cms/umono/internal/i18n"
 	"github.com/umono-cms/umono/internal/migration"
-	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/theme"
@@ -38,35 +37,11 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	if err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
 	}
-	// The record of the migrations is read before anything changes the
-	// database, so a database that is newer than the binary is not touched.
+	// The migrations alone set up and change the schema. The record of
+	// the migrations is read first, so a database newer than the binary
+	// is not touched.
 	if err := migration.Run(context.Background(), sqlDB); err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
-	}
-
-	if err := db.AutoMigrate(
-		&models.Component{},
-		&models.SiteContext{},
-		&models.Contract{},
-		&models.SitePage{},
-		&models.PageDiagnostic{},
-		&models.Option{},
-		&models.Favicon{},
-		&models.Storage{},
-		&models.Media{},
-		&models.MediaVariant{},
-		&models.Secret{},
-		&models.Job{},
-	); err != nil {
-		return nil, fmt.Errorf("migrate err: %w", err)
-	}
-
-	if err := migration.GlobalParamLine(db); err != nil {
-		return nil, fmt.Errorf("global param line migration err: %w", err)
-	}
-	notFoundPageID, err := migration.NotFoundPage(db)
-	if err != nil {
-		return nil, fmt.Errorf("not found page migration err: %w", err)
 	}
 
 	// TODO: Refactor: move DI another file
@@ -137,11 +112,6 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	}
 	if err := sitePageService.FillDiagnosticsOnce(context.Background()); err != nil {
 		log.Printf("fill page diagnostics: %v", err)
-	}
-	if notFoundPageID != 0 {
-		if err := sitePageService.RecomputeDiagnostics(context.Background(), notFoundPageID); err != nil {
-			log.Printf("recompute diagnostics of the 404 page: %v", err)
-		}
 	}
 
 	jobService := service.NewJobService(jobRepo)
