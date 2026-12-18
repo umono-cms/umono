@@ -210,6 +210,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		{"POST /admin/settings/themes/pending/apply", htmxOnly(handler.Func(settingsHandler.ApplyPending))},
 		{"POST /admin/settings/themes/pending/reject", htmxOnly(handler.Func(settingsHandler.RejectPending))},
 		{"POST /admin/settings/themes/records/delete", htmxOnly(handler.Func(settingsHandler.DeleteContractRecord))},
+		{"GET /admin/settings/updates", page(handler.Func(settingsHandler.RenderUpdates))},
 		{"GET /admin/settings/about", page(handler.Func(settingsHandler.RenderAbout))},
 		{"POST /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Upload))},
 		{"DELETE /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Remove))},
@@ -242,6 +243,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		{"POST /admin/options/local-storage-image-upload-limit", htmxOnly(handler.Func(optionHandler.SaveLocalStorageImageUploadLimit))},
 		{"POST /admin/options/robots-txt", htmxOnly(handler.Func(optionHandler.SaveRobotsTxt))},
 		{"POST /admin/options/site-url", htmxOnly(handler.Func(optionHandler.SaveSiteURL))},
+		{"POST /admin/options/updates", htmxOnly(handler.Func(optionHandler.SaveUpdateSettings))},
 	}
 
 	admin := http.NewServeMux()

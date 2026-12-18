@@ -40,6 +40,11 @@ func (*SettingsService) MenuItems() []SettingsMenuItem {
 			Partial:  "settings-storage",
 		},
 		{
+			TitleKey: "settings.menu.updates",
+			Slug:     "updates",
+			Partial:  "settings-updates",
+		},
+		{
 			TitleKey: "settings.menu.about",
 			Slug:     "about",
 			Partial:  "settings-about",

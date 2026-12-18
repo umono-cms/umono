@@ -104,6 +104,22 @@ func (h *settingsHandler) RenderGeneral(w http.ResponseWriter, r *http.Request) 
 	}, layouts...)
 }
 
+func (h *settingsHandler) RenderUpdates(w http.ResponseWriter, r *http.Request) error {
+	partial := "partials/settings-updates"
+	layouts := []string{"layouts/settings", "layouts/admin"}
+
+	if isSettingsContentSwap(r) {
+		partial = "partials/htmx/settings-updates"
+		layouts = []string{}
+	}
+
+	return render(w, r, partial, map[string]any{
+		"SettingsUl": h.settingsUl(r, path.Base(r.URL.Path)),
+		"Updates":    h.optionService.GetUpdateSettings(),
+		"Intervals":  service.UpdateCheckIntervalsHours,
+	}, layouts...)
+}
+
 func (h *settingsHandler) RenderAbout(w http.ResponseWriter, r *http.Request) error {
 	partial := "partials/settings-about"
 	layouts := []string{"layouts/settings", "layouts/admin"}
@@ -142,7 +158,7 @@ func isSettingsContentSwap(r *http.Request) bool {
 	}
 
 	switch r.Header.Get("HX-Target") {
-	case "settings-content", "settings-general-content", "settings-404-page-content", "settings-robots-txt-content", "settings-about-content", "settings-storage-content", "settings-themes-content", "settings-theme-pages-content":
+	case "settings-content", "settings-general-content", "settings-404-page-content", "settings-robots-txt-content", "settings-about-content", "settings-storage-content", "settings-themes-content", "settings-theme-pages-content", "settings-updates-content":
 		return true
 	default:
 		return false
