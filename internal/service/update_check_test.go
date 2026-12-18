@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -192,13 +194,13 @@ func TestFetchLatestReleaseReturnsVersion(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	version, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
+	release, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
 	if err != nil {
 		t.Fatalf("fetchLatestRelease: %v", err)
 	}
 
-	if want := (ReleaseVersion{Major: 0, Minor: 11, Patch: 3}); version != want {
-		t.Fatalf("version = %+v, want %+v", version, want)
+	if want := (ReleaseVersion{Major: 0, Minor: 11, Patch: 3}); release.Version != want {
+		t.Fatalf("version = %+v, want %+v", release.Version, want)
 	}
 
 	if saved == nil {
@@ -223,13 +225,13 @@ func TestFetchLatestReleaseAcceptsBodyOfLimit(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	version, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
+	release, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
 	if err != nil {
 		t.Fatalf("fetchLatestRelease: %v", err)
 	}
 
-	if want := (ReleaseVersion{Major: 0, Minor: 11, Patch: 3}); version != want {
-		t.Fatalf("version = %+v, want %+v", version, want)
+	if want := (ReleaseVersion{Major: 0, Minor: 11, Patch: 3}); release.Version != want {
+		t.Fatalf("version = %+v, want %+v", release.Version, want)
 	}
 }
 
@@ -342,4 +344,128 @@ func TestLatestReleaseBodyHasExactSize(t *testing.T) {
 		}
 	}
 
+}
+
+func TestFetchLatestReleaseReturnsTheAssets(t *testing.T) {
+	t.Run("with assets", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"tag_name":"v0.11.3","assets":[{"name":"checksums.txt","browser_download_url":"http://example.test/c"}]}`))
+		}))
+		defer srv.Close()
+
+		release, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
+		if err != nil {
+			t.Fatalf("fetchLatestRelease: %v", err)
+		}
+
+		if got, want := release.Tag, "v0.11.3"; got != want {
+			t.Fatalf("Tag = %q, want %q", got, want)
+		}
+		if got, want := release.Assets, map[string]string{"checksums.txt": "http://example.test/c"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("Assets = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("without assets", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"tag_name":"v0.11.3"}`))
+		}))
+		defer srv.Close()
+
+		release, err := fetchLatestRelease(context.Background(), http.DefaultClient, srv.URL)
+		if err != nil {
+			t.Fatalf("fetchLatestRelease: %v", err)
+		}
+
+		if release.Assets == nil {
+			t.Fatalf("Assets is nil, want an empty map")
+		}
+		if len(release.Assets) != 0 {
+			t.Fatalf("Assets = %v, want an empty map", release.Assets)
+		}
+	})
+}
+
+func TestFetchLimitedAcceptsBodyOfLimit(t *testing.T) {
+	body := []byte("0123456789")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	got, err := fetchLimited(context.Background(), http.DefaultClient, srv.URL, "", "x.txt", 10, "10 B")
+	if err != nil {
+		t.Fatalf("fetchLimited: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Fatalf("body = %q, want %q", got, body)
+	}
+}
+
+func TestFetchLimitedRejectsBodyOverLimit(t *testing.T) {
+	body := []byte("01234567890")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	_, err := fetchLimited(context.Background(), http.DefaultClient, srv.URL, "", "x.txt", 10, "10 B")
+	if err == nil {
+		t.Fatalf("fetchLimited returned nil, want error")
+	}
+
+	var checkErr *UpdateCheckError
+	if !errors.As(err, &checkErr) {
+		t.Fatalf("err = %v, want an *UpdateCheckError", err)
+	}
+	if checkErr.Kind != UpdateCheckTooLarge {
+		t.Fatalf("kind = %q, want %q", checkErr.Kind, UpdateCheckTooLarge)
+	}
+	if got, want := checkErr.Message, "x.txt is larger than its limit of 10 B"; got != want {
+		t.Fatalf("message = %q, want %q", got, want)
+	}
+}
+
+func TestFetchLimitedHTTPError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	_, err := fetchLimited(context.Background(), http.DefaultClient, srv.URL, "", "x.txt", 10, "10 B")
+	if err == nil {
+		t.Fatalf("fetchLimited returned nil, want error")
+	}
+
+	var checkErr *UpdateCheckError
+	if !errors.As(err, &checkErr) {
+		t.Fatalf("err = %v, want an *UpdateCheckError", err)
+	}
+	if checkErr.Kind != UpdateCheckHTTPError {
+		t.Fatalf("kind = %q, want %q", checkErr.Kind, UpdateCheckHTTPError)
+	}
+	if checkErr.Status != http.StatusNotFound {
+		t.Fatalf("status = %d, want %d", checkErr.Status, http.StatusNotFound)
+	}
+}
+
+func TestFetchLimitedUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	url := srv.URL
+	srv.Close()
+
+	_, err := fetchLimited(context.Background(), http.DefaultClient, url, "", "x.txt", 10, "10 B")
+	if err == nil {
+		t.Fatalf("fetchLimited returned nil, want error")
+	}
+
+	var checkErr *UpdateCheckError
+	if !errors.As(err, &checkErr) {
+		t.Fatalf("err = %v, want an *UpdateCheckError", err)
+	}
+	if checkErr.Kind != UpdateCheckUnreachable {
+		t.Fatalf("kind = %q, want %q", checkErr.Kind, UpdateCheckUnreachable)
+	}
 }

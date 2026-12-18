@@ -9,9 +9,11 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/release/releasetag"
 	"github.com/umono-cms/umono/internal/repository"
 )
@@ -56,12 +58,18 @@ const LatestReleaseURL = "https://api.github.com/repos/umono-cms/umono/releases/
 // releases/latest: 1 MiB.
 const MaxLatestReleaseBytes = 1 << 20
 
+// UpdateDownloadDir is the directory in the project directory where a release
+// is downloaded and extracted.
+const UpdateDownloadDir = ".update-download"
+
 // The kinds of error of an update check round.
 const (
-	UpdateCheckUnreachable     = "unreachable"      // no HTTP response came
-	UpdateCheckHTTPError       = "http_error"       // a status outside 2xx
-	UpdateCheckTooLarge        = "too_large"        // the response is over its limit
-	UpdateCheckInvalidResponse = "invalid_response" // unreadable JSON or a tag that is not a version
+	UpdateCheckUnreachable      = "unreachable"       // no HTTP response came
+	UpdateCheckHTTPError        = "http_error"        // a status outside 2xx
+	UpdateCheckTooLarge         = "too_large"         // the response is over its limit
+	UpdateCheckInvalidResponse  = "invalid_response"  // unreadable JSON or a tag that is not a version
+	UpdateCheckChecksumMismatch = "checksum_mismatch" // the archive does not match its line in checksums.txt
+	UpdateCheckLocalError       = "local_error"       // writing to the project directory or opening the archive failed
 )
 
 // UpdateCheckError is the error of a failed update check round.
@@ -73,23 +81,30 @@ type UpdateCheckError struct {
 
 func (e *UpdateCheckError) Error() string { return e.Message }
 
-// fetchLatestRelease asks url, the releases/latest of GitHub, for the latest
-// release and returns its version. Every error is an *UpdateCheckError.
-func fetchLatestRelease(ctx context.Context, client *http.Client, url string) (ReleaseVersion, error) {
+// fetchLimited downloads url and returns its body. name names the file in
+// the errors and limitText is limit as people read it, like "1 MiB". The
+// Accept header is set to accept when it is not empty and left out
+// otherwise. Every error is an *UpdateCheckError: unreachable when no
+// response came or the body could not be read, http_error with the status
+// outside 2xx, too_large when the body is longer than limit; the body is
+// read up to limit+1 bytes.
+func fetchLimited(ctx context.Context, client *http.Client, url, accept, name string, limit int64, limitText string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return ReleaseVersion{}, &UpdateCheckError{
+		return nil, &UpdateCheckError{
 			Kind:    UpdateCheckUnreachable,
 			Message: fmt.Sprintf("ask %s: %v", url, err),
 		}
 	}
 
 	req.Header.Set("User-Agent", "Umono")
-	req.Header.Set("Accept", "application/vnd.github+json")
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return ReleaseVersion{}, &UpdateCheckError{
+		return nil, &UpdateCheckError{
 			Kind:    UpdateCheckUnreachable,
 			Message: "ask " + url + ": " + err.Error(),
 		}
@@ -97,47 +112,79 @@ func fetchLatestRelease(ctx context.Context, client *http.Client, url string) (R
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return ReleaseVersion{}, &UpdateCheckError{
+		return nil, &UpdateCheckError{
 			Kind:    UpdateCheckHTTPError,
 			Status:  resp.StatusCode,
 			Message: fmt.Sprintf("%s answered %d", url, resp.StatusCode),
 		}
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxLatestReleaseBytes+1))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
-		return ReleaseVersion{}, &UpdateCheckError{
+		return nil, &UpdateCheckError{
 			Kind:    UpdateCheckUnreachable,
 			Message: "ask " + url + ": " + err.Error(),
 		}
 	}
 
-	if len(body) > MaxLatestReleaseBytes {
-		return ReleaseVersion{}, &UpdateCheckError{
+	if int64(len(body)) > limit {
+		return nil, &UpdateCheckError{
 			Kind:    UpdateCheckTooLarge,
-			Message: "the response of releases/latest is larger than its limit of 1 MiB",
+			Message: name + " is larger than its limit of " + limitText,
 		}
 	}
 
-	var release struct {
-		TagName string `json:"tag_name"`
+	return body, nil
+}
+
+// latestRelease is the latest release as GitHub's JSON lists it. Nothing of
+// it is verified.
+type latestRelease struct {
+	Tag     string // like v0.11.3
+	Version ReleaseVersion
+	Assets  map[string]string // file name -> browser_download_url
+}
+
+// fetchLatestRelease asks url, the releases/latest of GitHub, for the latest
+// release and returns it. Every error is an *UpdateCheckError.
+func fetchLatestRelease(ctx context.Context, client *http.Client, url string) (latestRelease, error) {
+	body, err := fetchLimited(ctx, client, url, "application/vnd.github+json", "the response of releases/latest", MaxLatestReleaseBytes, "1 MiB")
+	if err != nil {
+		return latestRelease{}, err
 	}
-	if err := json.Unmarshal(body, &release); err != nil {
-		return ReleaseVersion{}, &UpdateCheckError{
+
+	var payload struct {
+		TagName string `json:"tag_name"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return latestRelease{}, &UpdateCheckError{
 			Kind:    UpdateCheckInvalidResponse,
 			Message: "read the response of releases/latest: " + err.Error(),
 		}
 	}
 
-	version, err := releasetag.Parse(release.TagName)
+	version, err := releasetag.Parse(payload.TagName)
 	if err != nil {
-		return ReleaseVersion{}, &UpdateCheckError{
+		return latestRelease{}, &UpdateCheckError{
 			Kind:    UpdateCheckInvalidResponse,
 			Message: err.Error(),
 		}
 	}
 
-	return ReleaseVersion{Major: version.Major, Minor: version.Minor, Patch: version.Patch}, nil
+	assets := make(map[string]string, len(payload.Assets))
+	for _, asset := range payload.Assets {
+		assets[asset.Name] = asset.BrowserDownloadURL
+	}
+
+	return latestRelease{
+		Tag:     payload.TagName,
+		Version: ReleaseVersion{Major: version.Major, Minor: version.Minor, Patch: version.Patch},
+		Assets:  assets,
+	}, nil
 }
 
 // updateTarget reports whether found is a version to apply over installed:
@@ -171,23 +218,27 @@ type UpdateCheckRound struct {
 
 // UpdateCheckState is what the update checks found.
 type UpdateCheckState struct {
-	LastCheck     *UpdateCheckRound `json:"last_check,omitempty"`
-	LastSuccessAt *time.Time        `json:"last_success_at,omitempty"`
-	Available     string            `json:"available,omitempty"` // the latest release found, as 0.11.3
-	Target        string            `json:"target,omitempty"`    // the version to apply, "" for none
+	LastCheck         *UpdateCheckRound `json:"last_check,omitempty"`
+	LastSuccessAt     *time.Time        `json:"last_success_at,omitempty"`
+	Available         string            `json:"available,omitempty"`          // the latest release found, as 0.11.3
+	Target            string            `json:"target,omitempty"`             // the version to apply, "" for none
+	UnverifiedRelease string            `json:"unverified_release,omitempty"` // a release to apply whose signature is missing or does not verify
 }
 
 // UpdateCheckService asks GitHub for a new release of Umono.
 type UpdateCheckService struct {
-	repo    *repository.OptionRepository
-	options *OptionService
-	version string // the version of the binary, umono.Version
-	devMode bool   // the theme dev mode is on
-	url     string // releases/latest
-	client  *http.Client
-	now     func() time.Time
-	logf    func(format string, args ...any)
-	tick    time.Duration // how often Start looks whether a round is due
+	repo           *repository.OptionRepository
+	options        *OptionService
+	version        string // the version of the binary, umono.Version
+	devMode        bool   // the theme dev mode is on
+	url            string // releases/latest
+	client         *http.Client
+	verifier       *trust.ReleaseVerifier // trust.Release()
+	downloadClient *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
+	downloadDir    string                 // UpdateDownloadDir
+	now            func() time.Time
+	logf           func(format string, args ...any)
+	tick           time.Duration // how often Start looks whether a round is due
 }
 
 // NewUpdateCheckService returns the service. version is the version of the
@@ -195,15 +246,18 @@ type UpdateCheckService struct {
 // LatestReleaseURL outside tests.
 func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string) *UpdateCheckService {
 	return &UpdateCheckService{
-		repo:    repo,
-		options: options,
-		version: version,
-		devMode: devMode,
-		url:     url,
-		client:  &http.Client{Timeout: 30 * time.Second},
-		now:     time.Now,
-		logf:    log.Printf,
-		tick:    time.Minute,
+		repo:           repo,
+		options:        options,
+		version:        version,
+		devMode:        devMode,
+		url:            url,
+		client:         &http.Client{Timeout: 30 * time.Second},
+		verifier:       trust.Release(),
+		downloadClient: &http.Client{Timeout: 10 * time.Minute},
+		downloadDir:    UpdateDownloadDir,
+		now:            time.Now,
+		logf:           log.Printf,
+		tick:           time.Minute,
 	}
 }
 
@@ -218,7 +272,14 @@ const (
 // DevelopmentBuildUpdateLog or ThemeDevModeUpdateLog, starts nothing and
 // returns. Otherwise a goroutine runs a due round right away and then looks
 // again every tick.
+//
+// Start removes the download directory first, also when the checks are off: a
+// download left by an interrupted round is removed at startup.
 func (s *UpdateCheckService) Start(ctx context.Context) {
+	if err := os.RemoveAll(s.downloadDir); err != nil {
+		s.logf("update check: %v", err)
+	}
+
 	if IsDevelopmentBuild(s.version) {
 		s.logf("%s", DevelopmentBuildUpdateLog)
 		return
@@ -329,17 +390,69 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 
 		s.logf("update check: %s", checkErr.Message)
 	} else {
-		state.LastCheck = &UpdateCheckRound{
-			At:   at,
-			Host: host,
-			OK:   true,
-		}
-		state.LastSuccessAt = &at
-		state.Available = found.String()
-		if updateTarget(installed, found, s.options.GetUpdateSettings()) {
-			state.Target = found.String()
+		state.Available = found.Version.String()
+		if updateTarget(installed, found.Version, s.options.GetUpdateSettings()) {
+			state.Target = found.Version.String()
 		} else {
 			state.Target = ""
+		}
+
+		if state.Target == "" {
+			state.LastCheck = &UpdateCheckRound{
+				At:   at,
+				Host: host,
+				OK:   true,
+			}
+			state.LastSuccessAt = &at
+			state.UnverifiedRelease = ""
+		} else {
+			target := state.Target
+
+			checksums, err := verifyChecksums(ctx, s.downloadClient, s.verifier, found)
+			if err == nil {
+				err = downloadRelease(ctx, s.downloadClient, found, checksums, s.downloadDir)
+			}
+
+			if removeErr := os.RemoveAll(s.downloadDir); removeErr != nil {
+				s.logf("update check: %v", removeErr)
+			}
+
+			var checkErr *UpdateCheckError
+			var unverified *unverifiedReleaseError
+
+			switch {
+			case err == nil:
+				state.LastCheck = &UpdateCheckRound{
+					At:   at,
+					Host: host,
+					OK:   true,
+				}
+				state.LastSuccessAt = &at
+				state.UnverifiedRelease = ""
+			case errors.As(err, &unverified):
+				state.LastCheck = &UpdateCheckRound{
+					At:   at,
+					Host: host,
+					OK:   true,
+				}
+				state.LastSuccessAt = &at
+				state.UnverifiedRelease = target
+
+				s.logf("update check: release %s is not applied: %s", target, err)
+			case errors.As(err, &checkErr):
+				state.LastCheck = &UpdateCheckRound{
+					At:      at,
+					Host:    host,
+					OK:      false,
+					Error:   checkErr.Kind,
+					Status:  checkErr.Status,
+					Message: checkErr.Message,
+				}
+
+				s.logf("update check: %s", checkErr.Message)
+			default:
+				return err
+			}
 		}
 	}
 
