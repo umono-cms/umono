@@ -32,6 +32,9 @@ type releaseDownloadOptions struct {
 	// trusted is the trusted comment of the signature, "release
 	// umono@v0.11.3" outside the tests that change it.
 	trusted string
+
+	// binary replaces the umono of the archive when it is not nil.
+	binary []byte
 }
 
 // releaseDownloadServer is a fake GitHub that serves the release v0.11.3:
@@ -78,8 +81,13 @@ func newReleaseDownloadServer(t *testing.T, opts releaseDownloadOptions) (*relea
 
 	archiveName := releaseArchiveName("v0.11.3", runtime.GOOS, runtime.GOARCH)
 
+	binary := opts.binary
+	if binary == nil {
+		binary = passingCheckBinary()
+	}
+
 	archive := buildReleaseArchive(t, map[string][]byte{
-		"umono":      []byte("binary"),
+		"umono":      binary,
 		"umono.json": []byte("{}"),
 	})
 
@@ -246,15 +254,58 @@ func (rs *releaseDownloadServer) count(path string) int {
 	return rs.requests[path]
 }
 
+// setBinary serves a release whose archive holds binary as umono: it
+// rebuilds the archive, checksums.txt and its signature with the key of the
+// server.
+func (rs *releaseDownloadServer) setBinary(t *testing.T, binary []byte) {
+	t.Helper()
+
+	archive := buildReleaseArchive(t, map[string][]byte{
+		"umono":      binary,
+		"umono.json": []byte("{}"),
+	})
+
+	meta := []byte("{}")
+
+	checksums := []byte(sha256Hex(archive) + "  " + rs.archiveName + "\n" + sha256Hex(meta) + "  umono.json\n")
+
+	signature := signRelease(rs.keyID, rs.priv, checksums, "release umono@v0.11.3")
+
+	rs.mu.Lock()
+	defer rs.mu.Unlock()
+
+	rs.files[rs.archiveName] = archive
+	rs.files["checksums.txt"] = checksums
+	rs.files["checksums.txt.minisig"] = signature
+
+	rs.archive = archive
+	rs.checksums = checksums
+}
+
+// passingCheckBinary returns a check binary that passes: a shell script
+// that writes the report of a passed check to stdout.
+func passingCheckBinary() []byte {
+	report, err := json.Marshal(passingReport())
+	if err != nil {
+		panic("marshal the report: " + err.Error())
+	}
+
+	return []byte("#!/bin/sh\n" + "printf '%s\\n' '" + string(report) + "'\n")
+}
+
 // newReleaseDownloadService returns a service that asks the server for the
-// release and downloads it into a directory of its own.
+// release and downloads it into a directory of its own. Its project directory
+// holds the files of an installed project: the umono binary and umono.json.
 func newReleaseDownloadService(t *testing.T, rs *releaseDownloadServer, verifier *trust.ReleaseVerifier) *UpdateCheckService {
 	t.Helper()
 
 	svc, _, _ := newUpdateCheckTestService(t, "0.11.2")
 	svc.url = rs.URL + "/latest"
 	svc.verifier = verifier
-	svc.downloadDir = filepath.Join(t.TempDir(), UpdateDownloadDir)
+	svc.projectDir = t.TempDir()
+	svc.downloadDir = filepath.Join(svc.projectDir, UpdateDownloadDir)
+
+	writeProject(t, svc.projectDir, "old binary", "old json")
 
 	return svc
 }

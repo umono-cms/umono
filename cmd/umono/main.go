@@ -12,6 +12,7 @@ import (
 
 	"github.com/joho/godotenv"
 	umonocrypto "github.com/umono-cms/crypto"
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/credentials"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
@@ -38,6 +39,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "check" {
 		os.Exit(runCheck(context.Background(), os.Stdout, os.Stderr))
 	}
+
+	// startEnv is the environment Umono was started with, before .env is
+	// loaded and UMONO_SECRET is removed from it. An update restarts the
+	// new binary with it.
+	startEnv := os.Environ()
 
 	if err := godotenv.Load(); err != nil {
 		panic("Error loading .env file!")
@@ -76,15 +82,14 @@ func main() {
 		log.Fatal(err)
 	}
 
-	app.updateChecks.Start(context.Background())
-
 	port := ":8999"
 	if envPort := os.Getenv("PORT"); envPort != "" {
 		port = ":" + envPort
 	}
 
-	log.Printf("listening on %s", port)
-	log.Fatal(newServer(port, app).ListenAndServe())
+	srv := newServer(port, app)
+
+	log.Fatal(serveUntilRestart(srv, app, db, startEnv))
 }
 
 // slowQueryThreshold is the duration above which GORM logs a query as slow.
@@ -94,6 +99,10 @@ var slowQueryThreshold = 200 * time.Millisecond
 // latestReleaseURL is the address the update checks ask for the latest
 // release. Only tests change it.
 var latestReleaseURL = service.LatestReleaseURL
+
+// releaseVerifier verifies the signature of a release that an update
+// downloads. Only tests change it.
+var releaseVerifier = trust.Release()
 
 // openDB opens the SQLite database at path. GORM writes slow queries and
 // database errors to w, but not the expected "record not found" results of

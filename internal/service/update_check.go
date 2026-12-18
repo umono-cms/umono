@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -40,6 +41,20 @@ func ParseReleaseVersion(s string) (ReleaseVersion, bool) {
 	}
 
 	return ReleaseVersion{Major: version.Major, Minor: version.Minor, Patch: version.Patch}, true
+}
+
+// less reports whether v is older than o: it compares the major, then the
+// minor, then the patch.
+func (v ReleaseVersion) less(o ReleaseVersion) bool {
+	if v.Major != o.Major {
+		return v.Major < o.Major
+	}
+
+	if v.Minor != o.Minor {
+		return v.Minor < o.Minor
+	}
+
+	return v.Patch < o.Patch
 }
 
 // IsDevelopmentBuild reports whether version is not a release version, that
@@ -223,41 +238,74 @@ type UpdateCheckState struct {
 	Available         string            `json:"available,omitempty"`          // the latest release found, as 0.11.3
 	Target            string            `json:"target,omitempty"`             // the version to apply, "" for none
 	UnverifiedRelease string            `json:"unverified_release,omitempty"` // a release to apply whose signature is missing or does not verify
+	Blocked           *UpdateBlocked    `json:"blocked,omitempty"`            // the update that is not applied, nil for none
+}
+
+// The stages of an update that is not applied.
+const (
+	UpdateStageCheck    = "check"    // the rehearsal of the new binary did not pass
+	UpdateStageRollback = "rollback" // the new version did not start and was rolled back
+)
+
+// The reasons of an update stuck in its rehearsal that are not kinds of a
+// failure of the report.
+const (
+	UpdateReasonCheckError   = "check_error"   // no readable report, or the check failed without naming a failure
+	UpdateReasonCheckTimeout = "check_timeout" // the check did not finish within its time limit
+)
+
+// UpdateRehearsalTimeout is how long the check of a new binary may run
+// before it is stopped: 30 minutes.
+const UpdateRehearsalTimeout = 30 * time.Minute
+
+// UpdateBlocked is an update that is not applied: its rehearsal did not pass
+// or it was rolled back.
+type UpdateBlocked struct {
+	Version string `json:"version"` // as 0.11.3
+	Stage   string `json:"stage"`   // UpdateStageCheck or UpdateStageRollback
+	Reason  string `json:"reason"`  // the kind of the first failure that is not a theme, theme, check_error or check_timeout; for rollback the reason of .update-rolled-back
+	Detail  string `json:"detail"`
 }
 
 // UpdateCheckService asks GitHub for a new release of Umono.
 type UpdateCheckService struct {
-	repo           *repository.OptionRepository
-	options        *OptionService
-	version        string // the version of the binary, umono.Version
-	devMode        bool   // the theme dev mode is on
-	url            string // releases/latest
-	client         *http.Client
-	verifier       *trust.ReleaseVerifier // trust.Release()
-	downloadClient *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
-	downloadDir    string                 // UpdateDownloadDir
-	now            func() time.Time
-	logf           func(format string, args ...any)
-	tick           time.Duration // how often Start looks whether a round is due
+	repo             *repository.OptionRepository
+	options          *OptionService
+	version          string // the version of the binary, umono.Version
+	devMode          bool   // the theme dev mode is on
+	url              string // releases/latest
+	client           *http.Client
+	verifier         *trust.ReleaseVerifier // the verifier of the signature of a release
+	downloadClient   *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
+	downloadDir      string                 // UpdateDownloadDir
+	projectDir       string                 // the project directory, "." outside tests
+	rehearsalTimeout time.Duration          // UpdateRehearsalTimeout outside tests; only the tests change it
+	now              func() time.Time
+	logf             func(format string, args ...any)
+	tick             time.Duration             // how often Start looks whether a round is due
+	restart          func(binary string) error // restarts the process with the new binary after an update is put in place, nil until SetRestart
 }
 
 // NewUpdateCheckService returns the service. version is the version of the
 // binary, devMode reports the theme dev mode and url is releases/latest,
-// LatestReleaseURL outside tests.
-func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string) *UpdateCheckService {
+// LatestReleaseURL outside tests. verifier is the verifier of the signature
+// of a release, trust.Release() outside tests.
+func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string, verifier *trust.ReleaseVerifier) *UpdateCheckService {
 	return &UpdateCheckService{
-		repo:           repo,
-		options:        options,
-		version:        version,
-		devMode:        devMode,
-		url:            url,
-		client:         &http.Client{Timeout: 30 * time.Second},
-		verifier:       trust.Release(),
-		downloadClient: &http.Client{Timeout: 10 * time.Minute},
-		downloadDir:    UpdateDownloadDir,
-		now:            time.Now,
-		logf:           log.Printf,
-		tick:           time.Minute,
+		repo:             repo,
+		options:          options,
+		version:          version,
+		devMode:          devMode,
+		url:              url,
+		client:           &http.Client{Timeout: 30 * time.Second},
+		verifier:         verifier,
+		downloadClient:   &http.Client{Timeout: 10 * time.Minute},
+		downloadDir:      UpdateDownloadDir,
+		projectDir:       ".",
+		rehearsalTimeout: UpdateRehearsalTimeout,
+		now:              time.Now,
+		logf:             log.Printf,
+		tick:             time.Minute,
 	}
 }
 
@@ -305,6 +353,16 @@ func (s *UpdateCheckService) Start(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// SetRestart sets how the process restarts after an update is put in
+// place: restart gets the absolute path of the umono of the project
+// directory, the new binary. main shuts down the server and the database and
+// replaces the process with syscall.Exec, so restart returns only when it
+// fails. Without it an update that is put in place waits for the next
+// restart of the site. Call it before Start.
+func (s *UpdateCheckService) SetRestart(restart func(binary string) error) {
+	s.restart = restart
 }
 
 // runDue runs a round when one is due. An error of the round is logged.
@@ -356,6 +414,9 @@ func (s *UpdateCheckService) State() UpdateCheckState {
 // round is stored and logged, it is not returned: RunRound returns an error
 // only when the version of the binary is not a release version or the state
 // cannot be stored. It does not look at whether the checks are enabled.
+//
+// A release to apply is verified, downloaded, rehearsed and put in place,
+// and the process restarts with it through the function of SetRestart.
 func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 	installed, ok := ParseReleaseVersion(s.version)
 	if !ok {
@@ -372,6 +433,9 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 
 	found, err := fetchLatestRelease(ctx, s.client, s.url)
 	state := s.State()
+
+	var outcome updateOutcome
+	var target string
 
 	if err != nil {
 		var checkErr *UpdateCheckError
@@ -405,13 +469,11 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 			}
 			state.LastSuccessAt = &at
 			state.UnverifiedRelease = ""
+			state.Blocked = nil
 		} else {
-			target := state.Target
+			target = state.Target
 
-			checksums, err := verifyChecksums(ctx, s.downloadClient, s.verifier, found)
-			if err == nil {
-				err = downloadRelease(ctx, s.downloadClient, found, checksums, s.downloadDir)
-			}
+			outcome, err = s.updateTo(ctx, found)
 
 			if removeErr := os.RemoveAll(s.downloadDir); removeErr != nil {
 				s.logf("update check: %v", removeErr)
@@ -421,6 +483,15 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 			var unverified *unverifiedReleaseError
 
 			switch {
+			case err == nil && outcome.skipped != "":
+				state.LastCheck = &UpdateCheckRound{
+					At:   at,
+					Host: host,
+					OK:   true,
+				}
+				state.LastSuccessAt = &at
+
+				s.logf("update check: release %s is not tried in this round: %s", target, outcome.skipped)
 			case err == nil:
 				state.LastCheck = &UpdateCheckRound{
 					At:   at,
@@ -428,7 +499,15 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 					OK:   true,
 				}
 				state.LastSuccessAt = &at
-				state.UnverifiedRelease = ""
+				state.Blocked = outcome.blocked
+
+				if outcome.blocked == nil || outcome.blocked.Stage != UpdateStageRollback {
+					state.UnverifiedRelease = ""
+				}
+
+				if outcome.blocked != nil {
+					s.logf("update check: release %s is not applied (%s, %s): %s", target, outcome.blocked.Stage, outcome.blocked.Reason, outcome.blocked.Detail)
+				}
 			case errors.As(err, &unverified):
 				state.LastCheck = &UpdateCheckRound{
 					At:   at,
@@ -463,6 +542,24 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 
 	if err := s.repo.SaveOption(UpdateCheckStateOptionKey, string(data)); err != nil {
 		return fmt.Errorf("save the state of the update checks: %w", err)
+	}
+
+	if outcome.applied {
+		binary, err := filepath.Abs(filepath.Join(s.projectDir, "umono"))
+		if err != nil {
+			return fmt.Errorf("the path of the new binary: %w", err)
+		}
+
+		if s.restart == nil {
+			s.logf("update check: release %s is in place and waits for a restart", target)
+			return nil
+		}
+
+		s.logf("update check: release %s is in place, restarting", target)
+
+		if err := s.restart(binary); err != nil {
+			return fmt.Errorf("restart with release %s: %w", target, err)
+		}
 	}
 
 	return nil

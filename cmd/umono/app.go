@@ -70,7 +70,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 		return nil, fmt.Errorf("i18n err: %w", err)
 	}
 	optionService := service.NewOptionService(optionRepo, bundle)
-	updateChecks := service.NewUpdateCheckService(optionRepo, optionService, umono.Version, devRoot != "", latestReleaseURL)
+	updateChecks := service.NewUpdateCheckService(optionRepo, optionService, umono.Version, devRoot != "", latestReleaseURL, releaseVerifier)
 	// The favicon is loaded into memory at startup, so serving it does not read the database.
 	faviconService, err := service.NewFaviconService(repository.NewFaviconRepository(db))
 	if err != nil {
