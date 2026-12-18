@@ -74,7 +74,7 @@ func newTestSecret(t *testing.T) *umonocrypto.Secret {
 	return secret
 }
 
-// The favicon table comes with the automatic migration at startup.
+// The favicon table comes with the migrations at startup.
 func TestNewAppMigratesTheFaviconTable(t *testing.T) {
 	_, db := newTestApp(t)
 	if !db.Migrator().HasTable(&models.Favicon{}) {
