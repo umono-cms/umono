@@ -77,7 +77,7 @@ func adopt(ctx context.Context, db *sql.DB) error {
 		return err
 	}
 	if missing != "" {
-		return fmt.Errorf("the database is from a version of Umono before v0.10 (%s): upgrade the site to the last patch of v0.10 first, see %s", missing, beforeV010URL)
+		return &RefusedError{Reason: ReasonOlderThanV010, Message: fmt.Sprintf("the database is from a version of Umono before v0.10 (%s): upgrade the site to the last patch of v0.10 first, see %s", missing, beforeV010URL)}
 	}
 
 	if _, err := tx.ExecContext(ctx, createTable); err != nil {

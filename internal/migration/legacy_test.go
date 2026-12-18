@@ -3,6 +3,7 @@ package migration
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -267,6 +268,13 @@ func TestRunRefusesADatabaseBeforeV010(t *testing.T) {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error = %q, want it to contain %q", err, want)
 				}
+			}
+			var refused *RefusedError
+			if !errors.As(err, &refused) {
+				t.Fatalf("error: got %v, want a *RefusedError", err)
+			}
+			if refused.Reason != ReasonOlderThanV010 {
+				t.Fatalf("reason: got %q, want %q", refused.Reason, ReasonOlderThanV010)
 			}
 
 			if hasTable(t, db, "migrations") {

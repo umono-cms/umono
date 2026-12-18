@@ -72,7 +72,7 @@ func run(ctx context.Context, db *sql.DB, list []migration) error {
 
 	for _, name := range names {
 		if !known[name] {
-			return fmt.Errorf("the database has migration %s, which this binary does not know: the database is newer than the binary", name)
+			return &RefusedError{Reason: ReasonUnknownName, Message: fmt.Sprintf("the database has migration %s, which this binary does not know: the database is newer than the binary", name)}
 		}
 	}
 
@@ -121,9 +121,9 @@ func run(ctx context.Context, db *sql.DB, list []migration) error {
 			skipped = append(skipped, slotName(s))
 		}
 		if len(skipped) == 1 {
-			return fmt.Errorf("%s is not applied, but %s, which comes after it, is", skipped[0], slotName(s))
+			return &RefusedError{Reason: ReasonSkippedName, Message: fmt.Sprintf("%s is not applied, but %s, which comes after it, is", skipped[0], slotName(s))}
 		}
-		return fmt.Errorf("%s are not applied, but %s, which comes after them, is", strings.Join(skipped, ", "), slotName(s))
+		return &RefusedError{Reason: ReasonSkippedName, Message: fmt.Sprintf("%s are not applied, but %s, which comes after them, is", strings.Join(skipped, ", "), slotName(s))}
 	}
 
 	for _, s := range slots {
@@ -163,7 +163,7 @@ func apply(ctx context.Context, db *sql.DB, m migration, recordOnly bool) error 
 
 	if !recordOnly {
 		if err := m.up(tx); err != nil {
-			return fmt.Errorf("migration %s: %w", m.name, err)
+			return &FailedError{Name: m.name, Err: err}
 		}
 	}
 

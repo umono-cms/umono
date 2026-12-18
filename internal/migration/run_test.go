@@ -203,6 +203,13 @@ func TestRunDoesNotRecordAFailedMigration(t *testing.T) {
 	if message := err.Error(); !strings.Contains(message, "v0.11.0/1-b") || !strings.Contains(message, "boom") {
 		t.Fatalf("error: got %q, want it to contain %q and %q", message, "v0.11.0/1-b", "boom")
 	}
+	var failed *FailedError
+	if !errors.As(err, &failed) {
+		t.Fatalf("error: got %v, want a *FailedError", err)
+	}
+	if failed.Name != "v0.11.0/1-b" {
+		t.Fatalf("name: got %q, want %q", failed.Name, "v0.11.0/1-b")
+	}
 
 	wantLog := []string{"v0.11.0/0-a"}
 	if got := []string(log); !slices.Equal(got, wantLog) {
@@ -242,6 +249,13 @@ func TestRunRefusesAnUnknownName(t *testing.T) {
 	if message := err.Error(); !strings.Contains(message, "v0.13.0/0-new") || !strings.Contains(message, "newer") {
 		t.Fatalf("error: got %q, want it to contain %q and %q", message, "v0.13.0/0-new", "newer")
 	}
+	var refused *RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("error: got %v, want a *RefusedError", err)
+	}
+	if refused.Reason != ReasonUnknownName {
+		t.Fatalf("reason: got %q, want %q", refused.Reason, ReasonUnknownName)
+	}
 
 	wantLog := []string{}
 	if got := []string(log); !slices.Equal(got, wantLog) {
@@ -274,6 +288,13 @@ func TestRunRefusesASkippedName(t *testing.T) {
 	wantError := "v0.11.1/0-c is not applied, but v0.12.0/0-b, which comes after it, is"
 	if message := err.Error(); message != wantError {
 		t.Fatalf("error: got %q, want %q", message, wantError)
+	}
+	var refused *RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("error: got %v, want a *RefusedError", err)
+	}
+	if refused.Reason != ReasonSkippedName {
+		t.Fatalf("reason: got %q, want %q", refused.Reason, ReasonSkippedName)
 	}
 
 	wantLog := []string{}
@@ -308,6 +329,13 @@ func TestRunRefusesSkippedNames(t *testing.T) {
 	wantError := "v0.11.1/0-c, v0.11.1/1-d are not applied, but v0.12.0/0-b, which comes after them, is"
 	if message := err.Error(); message != wantError {
 		t.Fatalf("error: got %q, want %q", message, wantError)
+	}
+	var refused *RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("error: got %v, want a *RefusedError", err)
+	}
+	if refused.Reason != ReasonSkippedName {
+		t.Fatalf("reason: got %q, want %q", refused.Reason, ReasonSkippedName)
 	}
 
 	wantLog := []string{}
