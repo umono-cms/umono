@@ -22,6 +22,11 @@ const (
 	RobotsTxtOptionKey                      = "robots_txt"
 	MaxRobotsTxtBytes                       = 512000
 	SiteURLOptionKey                        = "site_url"
+	UpdateChecksEnabledOptionKey            = "update_checks_enabled"
+	UpdateCheckIntervalHoursOptionKey       = "update_check_interval_hours"
+	AutoApplyPatchesOptionKey               = "auto_apply_patches"
+	AutoApplyMinorsOptionKey                = "auto_apply_minors"
+	DefaultUpdateCheckIntervalHours         = 12
 )
 
 var (
@@ -29,6 +34,10 @@ var (
 	ErrInvalidLocalStorageImageUploadLimit = errors.New("invalid local storage image upload limit")
 	ErrRobotsTxtTooLarge                   = errors.New("robots.txt content too large")
 	ErrInvalidSiteURL                      = errors.New("invalid site url")
+	ErrInvalidUpdateCheckInterval          = errors.New("invalid update check interval")
+
+	// UpdateCheckIntervalsHours lists the accepted update check intervals.
+	UpdateCheckIntervalsHours = []int{6, 12, 24}
 )
 
 type OptionService struct {
@@ -159,6 +168,82 @@ func NormalizeSiteURL(value string) (string, error) {
 	}
 
 	return u.Scheme + "://" + u.Host, nil
+}
+
+// UpdateSettings holds the settings that control the automatic update checks.
+type UpdateSettings struct {
+	ChecksEnabled      bool // ask GitHub for a new release
+	CheckIntervalHours int  // one of UpdateCheckIntervalsHours
+	AutoApplyPatches   bool
+	AutoApplyMinors    bool
+}
+
+// DefaultUpdateSettings returns the update settings used when nothing is
+// stored yet.
+func DefaultUpdateSettings() UpdateSettings {
+	return UpdateSettings{
+		ChecksEnabled:      true,
+		CheckIntervalHours: DefaultUpdateCheckIntervalHours,
+		AutoApplyPatches:   true,
+		AutoApplyMinors:    false,
+	}
+}
+
+// GetUpdateSettings returns the stored update settings. Settings that are
+// missing or that hold an unusable value keep their default.
+func (s *OptionService) GetUpdateSettings() UpdateSettings {
+	settings := DefaultUpdateSettings()
+
+	if enabled, err := strconv.ParseBool(s.repo.GetOptionByKey(UpdateChecksEnabledOptionKey).Value); err == nil {
+		settings.ChecksEnabled = enabled
+	}
+
+	if hours, err := strconv.Atoi(strings.TrimSpace(s.repo.GetOptionByKey(UpdateCheckIntervalHoursOptionKey).Value)); err == nil && validUpdateCheckIntervalHours(hours) {
+		settings.CheckIntervalHours = hours
+	}
+
+	if patches, err := strconv.ParseBool(s.repo.GetOptionByKey(AutoApplyPatchesOptionKey).Value); err == nil {
+		settings.AutoApplyPatches = patches
+	}
+
+	if minors, err := strconv.ParseBool(s.repo.GetOptionByKey(AutoApplyMinorsOptionKey).Value); err == nil {
+		settings.AutoApplyMinors = minors
+	}
+
+	return settings
+}
+
+// SaveUpdateSettings stores the update settings. It returns
+// ErrInvalidUpdateCheckInterval and stores nothing when the interval is not
+// one of UpdateCheckIntervalsHours.
+func (s *OptionService) SaveUpdateSettings(settings UpdateSettings) error {
+	if !validUpdateCheckIntervalHours(settings.CheckIntervalHours) {
+		return ErrInvalidUpdateCheckInterval
+	}
+
+	if err := s.repo.SaveOption(UpdateChecksEnabledOptionKey, strconv.FormatBool(settings.ChecksEnabled)); err != nil {
+		return err
+	}
+	if err := s.repo.SaveOption(UpdateCheckIntervalHoursOptionKey, strconv.Itoa(settings.CheckIntervalHours)); err != nil {
+		return err
+	}
+	if err := s.repo.SaveOption(AutoApplyPatchesOptionKey, strconv.FormatBool(settings.AutoApplyPatches)); err != nil {
+		return err
+	}
+	if err := s.repo.SaveOption(AutoApplyMinorsOptionKey, strconv.FormatBool(settings.AutoApplyMinors)); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func validUpdateCheckIntervalHours(hours int) bool {
+	for _, valid := range UpdateCheckIntervalsHours {
+		if hours == valid {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *OptionService) SupportedLanguages() []i18n.LocaleOption {
