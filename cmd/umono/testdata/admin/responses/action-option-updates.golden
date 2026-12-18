@@ -1,0 +1,136 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<form
+  id="settings-updates-form"
+  class="p-6 max-w-xl space-y-6"
+  hx-post="/admin/options/updates"
+  hx-target="this"
+  hx-swap="outerHTML"
+  hx-disabled-elt="#update-checks-enabled,#update-check-interval,#auto-apply-patches,#auto-apply-minors,#settings-updates-save-button"
+>
+  <p class="text-sm text-neutral-400">Umono can check for new releases and apply them by itself, so security fixes reach this site without you doing anything.</p>
+
+  <div class="space-y-3">
+    <label for="update-checks-enabled" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="update-checks-enabled"
+        name="checks_enabled"
+        type="checkbox"
+        value="1"
+        checked
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="block text-sm font-medium text-neutral-200">Check for updates</span>
+        <span class="block text-xs leading-5 text-neutral-500">Umono asks GitHub for the latest release at the interval below and applies it as the settings below allow.</span>
+      </span>
+    </label>
+
+    
+      <p class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-xs leading-5 text-neutral-400">While update checks are on, this site sends requests to GitHub (api.github.com). A request carries no cookie, site address or installation ID. GitHub records the IP address the request comes from.</p>
+    
+  </div>
+
+  <div class="space-y-3">
+    <div class="space-y-2">
+      <label class="text-sm font-medium text-neutral-300 ml-1" for="update-check-interval">Check interval</label>
+      <select
+        id="update-check-interval"
+        name="check_interval_hours"
+        class="w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200"
+      >
+        
+          <option value="6">Every 6 hours</option>
+        
+          <option value="12">Every 12 hours</option>
+        
+          <option value="24" selected>Every 24 hours</option>
+        
+      </select>
+    </div>
+
+    <label for="auto-apply-patches" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="auto-apply-patches"
+        name="auto_apply_patches"
+        type="checkbox"
+        value="1"
+        
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="block text-sm font-medium text-neutral-200">Apply patch updates automatically</span>
+        <span class="block text-xs leading-5 text-neutral-500">Patch releases, such as v0.11.2 to v0.11.3, fix bugs and security issues in the minor version of this site.</span>
+      </span>
+    </label>
+
+    <label for="auto-apply-minors" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="auto-apply-minors"
+        name="auto_apply_minors"
+        type="checkbox"
+        value="1"
+        checked
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-medium text-neutral-200">Apply minor updates automatically</span>
+          <span class="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[11px] font-medium text-purple-200">Recommended</span>
+        </span>
+        <span class="block text-xs leading-5 text-neutral-500">Umono supports only the latest minor version. When a new minor version is released, a site that stays on its minor version no longer receives patches, security fixes included. This is off by default for site owners who apply minor updates themselves.</span>
+      </span>
+    </label>
+  </div>
+
+  
+    <div class="rounded-2xl border px-4 py-3 text-sm border-emerald-500/20 bg-emerald-500/10 text-emerald-100">
+      <p class="font-medium">Update settings saved</p>
+      <p class="mt-1 text-xs leading-5 text-emerald-100/80">The settings apply from the next update check.</p>
+    </div>
+  
+
+  <div>
+    <button
+      id="settings-updates-save-button"
+      type="submit"
+      class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+    >
+      <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span>Save</span>
+      </span>
+      <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+        <span class="h-4 w-4">
+          <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+        </span>
+      </span>
+    </button>
+  </div>
+</form>

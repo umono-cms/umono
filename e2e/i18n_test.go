@@ -44,6 +44,7 @@ func TestTurkishHasNoMissingTexts(t *testing.T) {
 		"/admin/settings/robots-txt",
 		"/admin/settings/storage",
 		"/admin/settings/storage/new",
+		"/admin/settings/updates",
 		"/admin/settings/about",
 		"/admin/system/jobs",
 		"/admin/system/errors",

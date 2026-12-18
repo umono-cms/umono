@@ -76,6 +76,46 @@ func (h *OptionHandler) renderSiteURLStatus(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+func (h *OptionHandler) SaveUpdateSettings(w http.ResponseWriter, r *http.Request) error {
+	interval, err := strconv.Atoi(strings.TrimSpace(r.FormValue("check_interval_hours")))
+	if err != nil {
+		return h.renderUpdateSettingsForm(w, r, false)
+	}
+
+	settings := service.UpdateSettings{
+		ChecksEnabled:      r.FormValue("checks_enabled") == "1",
+		CheckIntervalHours: interval,
+		AutoApplyPatches:   r.FormValue("auto_apply_patches") == "1",
+		AutoApplyMinors:    r.FormValue("auto_apply_minors") == "1",
+	}
+
+	if err := h.optionService.SaveUpdateSettings(settings); err != nil {
+		if errors.Is(err, service.ErrInvalidUpdateCheckInterval) {
+			return h.renderUpdateSettingsForm(w, r, false)
+		}
+		return err
+	}
+
+	return h.renderUpdateSettingsForm(w, r, true)
+}
+
+func (h *OptionHandler) renderUpdateSettingsForm(w http.ResponseWriter, r *http.Request, success bool) error {
+	titleKey := "settings.updates.saved"
+	messageKey := "settings.updates.saved_description"
+	if !success {
+		titleKey = "settings.updates.invalid_interval"
+		messageKey = "settings.updates.invalid_interval_description"
+	}
+
+	return render(w, r, "partials/settings-updates-form", map[string]any{
+		"Updates":       h.optionService.GetUpdateSettings(),
+		"Intervals":     service.UpdateCheckIntervalsHours,
+		"StatusSuccess": success,
+		"StatusTitle":   translate(r, titleKey),
+		"StatusMessage": translate(r, messageKey),
+	})
+}
+
 func (h *OptionHandler) SaveLanguage(w http.ResponseWriter, r *http.Request) error {
 	if err := h.optionService.SaveLanguage(r.FormValue("language")); err != nil {
 		if errors.Is(err, service.ErrInvalidLanguage) {

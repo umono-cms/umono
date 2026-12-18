@@ -1,0 +1,111 @@
+<form
+  id="settings-updates-form"
+  class="p-6 max-w-xl space-y-6"
+  hx-post="/admin/options/updates"
+  hx-target="this"
+  hx-swap="outerHTML"
+  hx-disabled-elt="#update-checks-enabled,#update-check-interval,#auto-apply-patches,#auto-apply-minors,#settings-updates-save-button"
+>
+  <p class="text-sm text-neutral-400">{{ t .I18n "settings.updates.description" }}</p>
+
+  <div class="space-y-3">
+    <label for="update-checks-enabled" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="update-checks-enabled"
+        name="checks_enabled"
+        type="checkbox"
+        value="1"
+        {{ if .Updates.ChecksEnabled }}checked{{ end }}
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="block text-sm font-medium text-neutral-200">{{ t .I18n "settings.updates.checks_enabled" }}</span>
+        <span class="block text-xs leading-5 text-neutral-500">{{ t .I18n "settings.updates.checks_enabled_help" }}</span>
+      </span>
+    </label>
+
+    {{ if .Updates.ChecksEnabled }}
+      <p class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-xs leading-5 text-neutral-400">{{ t .I18n "settings.updates.github_notice" }}</p>
+    {{ else }}
+      <div class="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+        <p class="font-medium">{{ t .I18n "settings.updates.checks_disabled" }}</p>
+        <p class="mt-1 text-xs leading-5 text-amber-100/80">{{ t .I18n "settings.updates.checks_disabled_description" }}</p>
+      </div>
+    {{ end }}
+  </div>
+
+  <div class="space-y-3{{ if not .Updates.ChecksEnabled }} opacity-60{{ end }}">
+    <div class="space-y-2">
+      <label class="text-sm font-medium text-neutral-300 ml-1" for="update-check-interval">{{ t .I18n "settings.updates.interval" }}</label>
+      <select
+        id="update-check-interval"
+        name="check_interval_hours"
+        class="w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200"
+      >
+        {{ range .Intervals }}
+          <option value="{{ . }}"{{ if eq $.Updates.CheckIntervalHours . }} selected{{ end }}>{{ t $.I18n (printf "settings.updates.interval_%d" .) }}</option>
+        {{ end }}
+      </select>
+    </div>
+
+    <label for="auto-apply-patches" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="auto-apply-patches"
+        name="auto_apply_patches"
+        type="checkbox"
+        value="1"
+        {{ if .Updates.AutoApplyPatches }}checked{{ end }}
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="block text-sm font-medium text-neutral-200">{{ t .I18n "settings.updates.auto_apply_patches" }}</span>
+        <span class="block text-xs leading-5 text-neutral-500">{{ t .I18n "settings.updates.auto_apply_patches_help" }}</span>
+      </span>
+    </label>
+
+    <label for="auto-apply-minors" class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+      <input
+        id="auto-apply-minors"
+        name="auto_apply_minors"
+        type="checkbox"
+        value="1"
+        {{ if .Updates.AutoApplyMinors }}checked{{ end }}
+        class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+      >
+      <span class="space-y-1">
+        <span class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-medium text-neutral-200">{{ t .I18n "settings.updates.auto_apply_minors" }}</span>
+          <span class="rounded-full border border-purple-500/30 bg-purple-500/10 px-2 py-0.5 text-[11px] font-medium text-purple-200">{{ t .I18n "settings.updates.recommended" }}</span>
+        </span>
+        <span class="block text-xs leading-5 text-neutral-500">{{ t .I18n "settings.updates.auto_apply_minors_help" }}</span>
+      </span>
+    </label>
+  </div>
+
+  {{ if .StatusTitle }}
+    <div class="rounded-2xl border px-4 py-3 text-sm {{ if .StatusSuccess }}border-emerald-500/20 bg-emerald-500/10 text-emerald-100{{ else }}border-red-500/20 bg-red-500/10 text-red-200{{ end }}">
+      <p class="font-medium">{{ .StatusTitle }}</p>
+      <p class="mt-1 text-xs leading-5 {{ if .StatusSuccess }}text-emerald-100/80{{ else }}text-red-200/80{{ end }}">{{ .StatusMessage }}</p>
+    </div>
+  {{ end }}
+
+  <div>
+    <button
+      id="settings-updates-save-button"
+      type="submit"
+      class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+    >
+      <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+        </svg>
+        <span>{{ t .I18n "common.save" }}</span>
+      </span>
+      <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+        <span class="h-4 w-4">
+          {{ template "partials/spinner" . }}
+        </span>
+      </span>
+    </button>
+  </div>
+</form>

@@ -215,6 +215,10 @@ func TestAdminPages(t *testing.T) {
 		get("settings-storage", "/admin/settings/storage"),
 		get("settings-storage-new", "/admin/settings/storage/new"),
 		get("settings-storage-show", "/admin/settings/storage/:id"),
+		get("settings-updates", "/admin/settings/updates"),
+		// The settings menu swaps only the content and the menu.
+		{name: "settings-updates-htmx", method: http.MethodGet, path: "/admin/settings/updates", htmx: true, signedIn: true,
+			header: map[string]string{"HX-Target": "settings-content"}},
 		get("settings-about", "/admin/settings/about"),
 		get("system", "/admin/system"),
 		get("system-jobs", "/admin/system/jobs"),
@@ -241,6 +245,7 @@ func TestAdminPagesInAnotherLanguage(t *testing.T) {
 
 	checkAdminResponses(t, app, responses, ids, []adminRequest{
 		{name: "settings-general-tr", method: http.MethodGet, path: "/admin/settings/general", signedIn: true},
+		{name: "settings-updates-tr", method: http.MethodGet, path: "/admin/settings/updates", signedIn: true},
 		{name: "login-tr", method: http.MethodGet, path: "/admin/login"},
 	})
 }
@@ -357,6 +362,13 @@ func TestAdminActions(t *testing.T) {
 			url.Values{"limit_mb": {"5"}}),
 		htmx("action-option-upload-limit-invalid", http.MethodPost, "/admin/options/local-storage-image-upload-limit",
 			url.Values{"limit_mb": {"abc"}}),
+		htmx("action-option-updates", http.MethodPost, "/admin/options/updates",
+			url.Values{"checks_enabled": {"1"}, "check_interval_hours": {"24"}, "auto_apply_minors": {"1"}}),
+		htmx("action-option-updates-checks-off", http.MethodPost, "/admin/options/updates",
+			url.Values{"check_interval_hours": {"6"}}),
+		// The interval is refused, so the form keeps the settings of the request before.
+		htmx("action-option-updates-invalid", http.MethodPost, "/admin/options/updates",
+			url.Values{"checks_enabled": {"1"}, "check_interval_hours": {"7"}, "auto_apply_patches": {"1"}}),
 		htmx("action-job-retry-missing", http.MethodPost, "/admin/system/jobs/999/retry", nil),
 		htmx("action-job-retry-bad-id", http.MethodPost, "/admin/system/jobs/abc/retry", nil),
 		htmx("action-theme-activate-unknown", http.MethodPost, "/admin/settings/themes/activate",
