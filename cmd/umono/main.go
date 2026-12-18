@@ -13,6 +13,7 @@ import (
 	"github.com/joho/godotenv"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono/internal/credentials"
+	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
 	"github.com/umono-cms/umono/internal/theme"
 	"gorm.io/gorm"
@@ -75,6 +76,8 @@ func main() {
 		log.Fatal(err)
 	}
 
+	app.updateChecks.Start(context.Background())
+
 	port := ":8999"
 	if envPort := os.Getenv("PORT"); envPort != "" {
 		port = ":" + envPort
@@ -87,6 +90,10 @@ func main() {
 // slowQueryThreshold is the duration above which GORM logs a query as slow.
 // Only tests change it.
 var slowQueryThreshold = 200 * time.Millisecond
+
+// latestReleaseURL is the address the update checks ask for the latest
+// release. Only tests change it.
+var latestReleaseURL = service.LatestReleaseURL
 
 // openDB opens the SQLite database at path. GORM writes slow queries and
 // database errors to w, but not the expected "record not found" results of
