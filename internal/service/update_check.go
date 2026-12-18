@@ -42,6 +42,20 @@ func ParseReleaseVersion(s string) (ReleaseVersion, bool) {
 	return ReleaseVersion{Major: version.Major, Minor: version.Minor, Patch: version.Patch}, true
 }
 
+// less reports whether v is older than o: it compares the major, then the
+// minor, then the patch.
+func (v ReleaseVersion) less(o ReleaseVersion) bool {
+	if v.Major != o.Major {
+		return v.Major < o.Major
+	}
+
+	if v.Minor != o.Minor {
+		return v.Minor < o.Minor
+	}
+
+	return v.Patch < o.Patch
+}
+
 // IsDevelopmentBuild reports whether version is not a release version, that
 // is whether ParseReleaseVersion does not accept it. A development build does
 // not check for updates.
@@ -223,22 +237,51 @@ type UpdateCheckState struct {
 	Available         string            `json:"available,omitempty"`          // the latest release found, as 0.11.3
 	Target            string            `json:"target,omitempty"`             // the version to apply, "" for none
 	UnverifiedRelease string            `json:"unverified_release,omitempty"` // a release to apply whose signature is missing or does not verify
+	Blocked           *UpdateBlocked    `json:"blocked,omitempty"`            // the update that is not applied, nil for none
+}
+
+// The stages of an update that is not applied.
+const (
+	UpdateStageCheck    = "check"    // the rehearsal of the new binary did not pass
+	UpdateStageRollback = "rollback" // the new version did not start and was rolled back
+)
+
+// The reasons of an update stuck in its rehearsal that are not kinds of a
+// failure of the report.
+const (
+	UpdateReasonCheckError   = "check_error"   // no readable report, or the check failed without naming a failure
+	UpdateReasonCheckTimeout = "check_timeout" // the check did not finish within its time limit
+)
+
+// UpdateRehearsalTimeout is how long the check of a new binary may run
+// before it is stopped: 30 minutes.
+const UpdateRehearsalTimeout = 30 * time.Minute
+
+// UpdateBlocked is an update that is not applied: its rehearsal did not pass
+// or it was rolled back.
+type UpdateBlocked struct {
+	Version string `json:"version"` // as 0.11.3
+	Stage   string `json:"stage"`   // UpdateStageCheck or UpdateStageRollback
+	Reason  string `json:"reason"`  // the kind of the first failure that is not a theme, theme, check_error or check_timeout; for rollback the reason of .update-rolled-back
+	Detail  string `json:"detail"`
 }
 
 // UpdateCheckService asks GitHub for a new release of Umono.
 type UpdateCheckService struct {
-	repo           *repository.OptionRepository
-	options        *OptionService
-	version        string // the version of the binary, umono.Version
-	devMode        bool   // the theme dev mode is on
-	url            string // releases/latest
-	client         *http.Client
-	verifier       *trust.ReleaseVerifier // trust.Release()
-	downloadClient *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
-	downloadDir    string                 // UpdateDownloadDir
-	now            func() time.Time
-	logf           func(format string, args ...any)
-	tick           time.Duration // how often Start looks whether a round is due
+	repo             *repository.OptionRepository
+	options          *OptionService
+	version          string // the version of the binary, umono.Version
+	devMode          bool   // the theme dev mode is on
+	url              string // releases/latest
+	client           *http.Client
+	verifier         *trust.ReleaseVerifier // trust.Release()
+	downloadClient   *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
+	downloadDir      string                 // UpdateDownloadDir
+	projectDir       string                 // the project directory, "." outside tests
+	rehearsalTimeout time.Duration          // UpdateRehearsalTimeout outside tests; only the tests change it
+	now              func() time.Time
+	logf             func(format string, args ...any)
+	tick             time.Duration // how often Start looks whether a round is due
 }
 
 // NewUpdateCheckService returns the service. version is the version of the
@@ -246,18 +289,20 @@ type UpdateCheckService struct {
 // LatestReleaseURL outside tests.
 func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string) *UpdateCheckService {
 	return &UpdateCheckService{
-		repo:           repo,
-		options:        options,
-		version:        version,
-		devMode:        devMode,
-		url:            url,
-		client:         &http.Client{Timeout: 30 * time.Second},
-		verifier:       trust.Release(),
-		downloadClient: &http.Client{Timeout: 10 * time.Minute},
-		downloadDir:    UpdateDownloadDir,
-		now:            time.Now,
-		logf:           log.Printf,
-		tick:           time.Minute,
+		repo:             repo,
+		options:          options,
+		version:          version,
+		devMode:          devMode,
+		url:              url,
+		client:           &http.Client{Timeout: 30 * time.Second},
+		verifier:         trust.Release(),
+		downloadClient:   &http.Client{Timeout: 10 * time.Minute},
+		downloadDir:      UpdateDownloadDir,
+		projectDir:       ".",
+		rehearsalTimeout: UpdateRehearsalTimeout,
+		now:              time.Now,
+		logf:             log.Printf,
+		tick:             time.Minute,
 	}
 }
 
@@ -405,13 +450,11 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 			}
 			state.LastSuccessAt = &at
 			state.UnverifiedRelease = ""
+			state.Blocked = nil
 		} else {
 			target := state.Target
 
-			checksums, err := verifyChecksums(ctx, s.downloadClient, s.verifier, found)
-			if err == nil {
-				err = downloadRelease(ctx, s.downloadClient, found, checksums, s.downloadDir)
-			}
+			blocked, err := s.updateTo(ctx, found)
 
 			if removeErr := os.RemoveAll(s.downloadDir); removeErr != nil {
 				s.logf("update check: %v", removeErr)
@@ -428,7 +471,15 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 					OK:   true,
 				}
 				state.LastSuccessAt = &at
-				state.UnverifiedRelease = ""
+				state.Blocked = blocked
+
+				if blocked == nil || blocked.Stage != UpdateStageRollback {
+					state.UnverifiedRelease = ""
+				}
+
+				if blocked != nil {
+					s.logf("update check: release %s is not applied (%s, %s): %s", target, blocked.Stage, blocked.Reason, blocked.Detail)
+				}
 			case errors.As(err, &unverified):
 				state.LastCheck = &UpdateCheckRound{
 					At:   at,
