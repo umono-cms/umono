@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/umono-cms/trust"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/sqlite"
@@ -78,7 +79,7 @@ func newUpdateCheckTestService(t *testing.T, version string) (*UpdateCheckServic
 	at := time.Date(2024, time.May, 17, 10, 30, 0, 0, time.UTC)
 
 	log := &updateCheckLog{}
-	svc := NewUpdateCheckService(repo, options, version, false, LatestReleaseURL)
+	svc := NewUpdateCheckService(repo, options, version, false, LatestReleaseURL, trust.Release())
 	svc.now = func() time.Time { return at }
 	svc.logf = func(format string, args ...any) {
 		log.add(fmt.Sprintf(format, args...))

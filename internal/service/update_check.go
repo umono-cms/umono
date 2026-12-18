@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -274,20 +275,22 @@ type UpdateCheckService struct {
 	devMode          bool   // the theme dev mode is on
 	url              string // releases/latest
 	client           *http.Client
-	verifier         *trust.ReleaseVerifier // trust.Release()
+	verifier         *trust.ReleaseVerifier // the verifier of the signature of a release
 	downloadClient   *http.Client           // &http.Client{Timeout: 10 * time.Minute}, for the files of a release
 	downloadDir      string                 // UpdateDownloadDir
 	projectDir       string                 // the project directory, "." outside tests
 	rehearsalTimeout time.Duration          // UpdateRehearsalTimeout outside tests; only the tests change it
 	now              func() time.Time
 	logf             func(format string, args ...any)
-	tick             time.Duration // how often Start looks whether a round is due
+	tick             time.Duration             // how often Start looks whether a round is due
+	restart          func(binary string) error // restarts the process with the new binary after an update is put in place, nil until SetRestart
 }
 
 // NewUpdateCheckService returns the service. version is the version of the
 // binary, devMode reports the theme dev mode and url is releases/latest,
-// LatestReleaseURL outside tests.
-func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string) *UpdateCheckService {
+// LatestReleaseURL outside tests. verifier is the verifier of the signature
+// of a release, trust.Release() outside tests.
+func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionService, version string, devMode bool, url string, verifier *trust.ReleaseVerifier) *UpdateCheckService {
 	return &UpdateCheckService{
 		repo:             repo,
 		options:          options,
@@ -295,7 +298,7 @@ func NewUpdateCheckService(repo *repository.OptionRepository, options *OptionSer
 		devMode:          devMode,
 		url:              url,
 		client:           &http.Client{Timeout: 30 * time.Second},
-		verifier:         trust.Release(),
+		verifier:         verifier,
 		downloadClient:   &http.Client{Timeout: 10 * time.Minute},
 		downloadDir:      UpdateDownloadDir,
 		projectDir:       ".",
@@ -352,6 +355,16 @@ func (s *UpdateCheckService) Start(ctx context.Context) {
 	}()
 }
 
+// SetRestart sets how the process restarts after an update is put in
+// place: restart gets the absolute path of the umono of the project
+// directory, the new binary. main shuts down the server and the database and
+// replaces the process with syscall.Exec, so restart returns only when it
+// fails. Without it an update that is put in place waits for the next
+// restart of the site. Call it before Start.
+func (s *UpdateCheckService) SetRestart(restart func(binary string) error) {
+	s.restart = restart
+}
+
 // runDue runs a round when one is due. An error of the round is logged.
 func (s *UpdateCheckService) runDue(ctx context.Context) {
 	settings := s.options.GetUpdateSettings()
@@ -401,6 +414,9 @@ func (s *UpdateCheckService) State() UpdateCheckState {
 // round is stored and logged, it is not returned: RunRound returns an error
 // only when the version of the binary is not a release version or the state
 // cannot be stored. It does not look at whether the checks are enabled.
+//
+// A release to apply is verified, downloaded, rehearsed and put in place,
+// and the process restarts with it through the function of SetRestart.
 func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 	installed, ok := ParseReleaseVersion(s.version)
 	if !ok {
@@ -417,6 +433,9 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 
 	found, err := fetchLatestRelease(ctx, s.client, s.url)
 	state := s.State()
+
+	var outcome updateOutcome
+	var target string
 
 	if err != nil {
 		var checkErr *UpdateCheckError
@@ -452,9 +471,9 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 			state.UnverifiedRelease = ""
 			state.Blocked = nil
 		} else {
-			target := state.Target
+			target = state.Target
 
-			blocked, err := s.updateTo(ctx, found)
+			outcome, err = s.updateTo(ctx, found)
 
 			if removeErr := os.RemoveAll(s.downloadDir); removeErr != nil {
 				s.logf("update check: %v", removeErr)
@@ -464,6 +483,15 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 			var unverified *unverifiedReleaseError
 
 			switch {
+			case err == nil && outcome.skipped != "":
+				state.LastCheck = &UpdateCheckRound{
+					At:   at,
+					Host: host,
+					OK:   true,
+				}
+				state.LastSuccessAt = &at
+
+				s.logf("update check: release %s is not tried in this round: %s", target, outcome.skipped)
 			case err == nil:
 				state.LastCheck = &UpdateCheckRound{
 					At:   at,
@@ -471,14 +499,14 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 					OK:   true,
 				}
 				state.LastSuccessAt = &at
-				state.Blocked = blocked
+				state.Blocked = outcome.blocked
 
-				if blocked == nil || blocked.Stage != UpdateStageRollback {
+				if outcome.blocked == nil || outcome.blocked.Stage != UpdateStageRollback {
 					state.UnverifiedRelease = ""
 				}
 
-				if blocked != nil {
-					s.logf("update check: release %s is not applied (%s, %s): %s", target, blocked.Stage, blocked.Reason, blocked.Detail)
+				if outcome.blocked != nil {
+					s.logf("update check: release %s is not applied (%s, %s): %s", target, outcome.blocked.Stage, outcome.blocked.Reason, outcome.blocked.Detail)
 				}
 			case errors.As(err, &unverified):
 				state.LastCheck = &UpdateCheckRound{
@@ -514,6 +542,24 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 
 	if err := s.repo.SaveOption(UpdateCheckStateOptionKey, string(data)); err != nil {
 		return fmt.Errorf("save the state of the update checks: %w", err)
+	}
+
+	if outcome.applied {
+		binary, err := filepath.Abs(filepath.Join(s.projectDir, "umono"))
+		if err != nil {
+			return fmt.Errorf("the path of the new binary: %w", err)
+		}
+
+		if s.restart == nil {
+			s.logf("update check: release %s is in place and waits for a restart", target)
+			return nil
+		}
+
+		s.logf("update check: release %s is in place, restarting", target)
+
+		if err := s.restart(binary); err != nil {
+			return fmt.Errorf("restart with release %s: %w", target, err)
+		}
 	}
 
 	return nil

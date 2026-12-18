@@ -326,52 +326,117 @@ func (b *tailBuffer) lastLines(n int) []string {
 	return lines
 }
 
-// updateTo prepares the update to found, whose version is the target. When
-// .update-rolled-back holds the target or a newer version, the target is
-// not tried again: it returns the update blocked at the rollback stage with
-// the reason and detail of the record, and nothing is downloaded. Otherwise
-// it verifies the signed checksums, downloads the release into the download
-// directory and rehearses its binary in the project directory. A rehearsal
-// that does not pass returns the update blocked at the check stage. It
-// returns nil, nil when the rehearsal passed. The errors are those of
-// readRolledBack, verifyChecksums and downloadRelease, and ctx.Err().
-func (s *UpdateCheckService) updateTo(ctx context.Context, found latestRelease) (*UpdateBlocked, error) {
+// updateOutcome is what updateTo did with the target.
+type updateOutcome struct {
+	blocked *UpdateBlocked // the update that is not applied, nil for none
+	applied bool           // the new binary and umono.json are in place and .update-pending is written
+	skipped string         // why the target is not tried in this round, "" when it is
+}
+
+// updateTo prepares the update to found, whose version is the target, and
+// says what it did with it.
+//
+// It returns an outcome that says the target is skipped when it is not
+// tried in this round: nothing is downloaded and nothing is applied. This
+// happens when the project directory holds .update-pending, that is when an
+// update waits for the site to restart, when another process holds the
+// update lock, and when the marker was written while the release was
+// downloaded.
+//
+// When .update-rolled-back holds the target or a newer version, the target
+// is not tried again: the outcome holds the update blocked at the rollback
+// stage with the reason and detail of the record, and nothing is
+// downloaded.
+//
+// Otherwise it verifies the signed checksums, downloads the release into
+// the download directory, takes the update lock, rehearses the new binary
+// in the project directory and puts the release in place. The lock is held
+// from before the rehearsal until the marker .update-pending is written, so
+// that no other process replaces the files of the project at the same
+// time. A rehearsal that does not pass gives the update blocked at the
+// check stage, and nothing is applied.
+//
+// The errors are those of readRolledBack, verifyChecksums and
+// downloadRelease, of the checks of the marker and the lock, of the
+// rehearsal, of applyRelease, and ctx.Err().
+func (s *UpdateCheckService) updateTo(ctx context.Context, found latestRelease) (updateOutcome, error) {
+	pending, err := pendingExists(s.projectDir)
+	if err != nil {
+		return updateOutcome{}, &UpdateCheckError{
+			Kind:    UpdateCheckLocalError,
+			Message: "check " + UpdatePendingFile + ": " + err.Error(),
+		}
+	}
+
+	if pending {
+		return updateOutcome{skipped: "an update waits for the site to restart (" + UpdatePendingFile + ")"}, nil
+	}
+
 	record, rolledBack, err := readRolledBack(s.projectDir)
 	if err != nil {
-		return nil, err
+		return updateOutcome{}, err
 	}
 
 	if record != nil && !rolledBack.less(found.Version) {
-		return &UpdateBlocked{
+		return updateOutcome{blocked: &UpdateBlocked{
 			Version: found.Version.String(),
 			Stage:   UpdateStageRollback,
 			Reason:  record.Reason,
 			Detail:  record.Detail,
-		}, nil
+		}}, nil
 	}
 
 	checksums, err := verifyChecksums(ctx, s.downloadClient, s.verifier, found)
 	if err != nil {
-		return nil, err
+		return updateOutcome{}, err
 	}
 
 	if err := downloadRelease(ctx, s.downloadClient, found, checksums, s.downloadDir); err != nil {
-		return nil, err
+		return updateOutcome{}, err
+	}
+
+	unlock, err := lockUpdate(s.projectDir)
+	if err != nil {
+		if errors.Is(err, errUpdateLocked) {
+			return updateOutcome{skipped: "another process holds " + UpdateLockFile}, nil
+		}
+
+		return updateOutcome{}, &UpdateCheckError{
+			Kind:    UpdateCheckLocalError,
+			Message: err.Error(),
+		}
+	}
+	defer unlock()
+
+	pending, err = pendingExists(s.projectDir)
+	if err != nil {
+		return updateOutcome{}, &UpdateCheckError{
+			Kind:    UpdateCheckLocalError,
+			Message: "check " + UpdatePendingFile + ": " + err.Error(),
+		}
+	}
+
+	if pending {
+		return updateOutcome{skipped: "an update waits for the site to restart (" + UpdatePendingFile + ")"}, nil
 	}
 
 	failure, err := rehearse(ctx, filepath.Join(s.downloadDir, "umono"), s.projectDir, s.rehearsalTimeout)
 	if err != nil {
-		return nil, err
+		return updateOutcome{}, err
 	}
 
 	if failure != nil {
-		return &UpdateBlocked{
+		return updateOutcome{blocked: &UpdateBlocked{
 			Version: found.Version.String(),
 			Stage:   UpdateStageCheck,
 			Reason:  failure.Reason,
 			Detail:  failure.Detail,
-		}, nil
+		}}, nil
 	}
 
-	return nil, nil
+	if err := applyRelease(s.projectDir, s.downloadDir, found.Version.String()); err != nil {
+		return updateOutcome{}, err
+	}
+
+	return updateOutcome{applied: true}, nil
 }

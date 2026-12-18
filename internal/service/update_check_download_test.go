@@ -294,7 +294,8 @@ func passingCheckBinary() []byte {
 }
 
 // newReleaseDownloadService returns a service that asks the server for the
-// release and downloads it into a directory of its own.
+// release and downloads it into a directory of its own. Its project directory
+// holds the files of an installed project: the umono binary and umono.json.
 func newReleaseDownloadService(t *testing.T, rs *releaseDownloadServer, verifier *trust.ReleaseVerifier) *UpdateCheckService {
 	t.Helper()
 
@@ -303,6 +304,8 @@ func newReleaseDownloadService(t *testing.T, rs *releaseDownloadServer, verifier
 	svc.verifier = verifier
 	svc.projectDir = t.TempDir()
 	svc.downloadDir = filepath.Join(svc.projectDir, UpdateDownloadDir)
+
+	writeProject(t, svc.projectDir, "old binary", "old json")
 
 	return svc
 }
