@@ -10,11 +10,15 @@ import (
 	"errors"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/migration"
+	"github.com/umono-cms/umono/internal/sqlite"
 )
 
 // newV010DB sets up umono.db in the state that v0.10 set up: the schema of
@@ -422,6 +426,367 @@ func TestCheckFailsWithoutADatabase(t *testing.T) {
 
 	if _, err := os.Stat("umono.db"); !errors.Is(err, os.ErrNotExist) {
 		t.Error("umono.db exists, want it to be absent")
+	}
+
+	assertNoCopy(t)
+}
+
+// visitorThemeDir returns the absolute path of the theme package in
+// testdata/visitor/theme. The path is absolute, because the tests that use it
+// change the working directory.
+func visitorThemeDir(t *testing.T) string {
+	t.Helper()
+
+	dir, err := filepath.Abs(filepath.Join("testdata", "visitor", "theme"))
+	if err != nil {
+		t.Fatalf("abs %s: %v", filepath.Join("testdata", "visitor", "theme"), err)
+	}
+
+	return dir
+}
+
+// newV010DBWithTheme sets up umono.db in the state that v0.10 set up and
+// installs the theme package of testdata/visitor/theme as its active theme.
+// The database gets the schema of the current version, so the check of the
+// themes can read it.
+func newV010DBWithTheme(t *testing.T) {
+	t.Helper()
+
+	dir := visitorThemeDir(t)
+
+	t.Chdir(t.TempDir())
+	newV010DB(t)
+
+	db, err := openDB("umono.db", io.Discard)
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	if err := migration.Run(context.Background(), sqlDB); err != nil {
+		t.Fatalf("run the migrations: %v", err)
+	}
+	installVisitorTheme(t, db, dir)
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close db: %v", err)
+	}
+}
+
+// The check of a project with an active theme passes.
+func TestCheckPassesWithAnActiveTheme(t *testing.T) {
+	newV010DBWithTheme(t)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCheck(context.Background(), &stdout, &stderr); code != 0 {
+		t.Fatalf("run check: exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+
+	report := decodeReport(t, &stdout)
+	if !report.Passed {
+		t.Errorf("report passed = false, want true; failures: %v", report.Failures)
+	}
+	if len(report.Failures) != 0 {
+		t.Errorf("report failures = %v, want none", report.Failures)
+	}
+
+	assertNoCopy(t)
+}
+
+// The check of a project whose active theme is broken reports the theme and
+// fails.
+func TestCheckReportsABrokenActiveTheme(t *testing.T) {
+	newV010DBWithTheme(t)
+
+	// A file of the theme changes after its installation, so the checks of
+	// the theme fail.
+	license := filepath.Join("themes", "acme", "minimal", "0.1.0", "LICENSE")
+	f, err := os.OpenFile(license, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatalf("open %s: %v", license, err)
+	}
+	if _, err := f.WriteString("changed\n"); err != nil {
+		f.Close()
+		t.Fatalf("write %s: %v", license, err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close %s: %v", license, err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := runCheck(context.Background(), &stdout, &stderr); code != 1 {
+		t.Fatalf("run check: exit code = %d, want 1; stderr: %s", code, stderr.String())
+	}
+
+	report := decodeReport(t, &stdout)
+	if report.Passed {
+		t.Error("report passed = true, want false")
+	}
+	if len(report.Failures) != 1 {
+		t.Fatalf("report failures = %v, want one", report.Failures)
+	}
+	failure := report.Failures[0]
+	if failure.Kind != "theme" {
+		t.Errorf("failure kind = %q, want %q", failure.Kind, "theme")
+	}
+	if failure.Theme != "acme/minimal/0.1.0" {
+		t.Errorf("failure theme = %q, want %q", failure.Theme, "acme/minimal/0.1.0")
+	}
+	if failure.Rule == "" {
+		t.Error("failure rule is empty, want the rule that failed")
+	}
+
+	assertNoCopy(t)
+}
+
+// The check removes a copy of the database that a check that was stopped left
+// behind.
+func TestCheckRemovesALeftoverCopy(t *testing.T) {
+	t.Chdir(t.TempDir())
+	newV010DB(t)
+
+	if err := os.WriteFile("umono.db.check", []byte("leftover"), 0o666); err != nil {
+		t.Fatalf("write umono.db.check: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := runCheck(context.Background(), &stdout, &stderr); code != 0 {
+		t.Fatalf("run check: exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+
+	report := decodeReport(t, &stdout)
+	if !report.Passed {
+		t.Errorf("report passed = false, want true; failures: %v", report.Failures)
+	}
+	if len(report.Failures) != 0 {
+		t.Errorf("report failures = %v, want none", report.Failures)
+	}
+
+	assertNoCopy(t)
+}
+
+// The check ignores the hot journal of a copy of the database that a check
+// that was stopped in the middle of a migration left behind.
+//
+// SQLite also discards the journal of a database file that does not exist
+// when VACUUM INTO writes the new copy, so this test shows that the check
+// passes, and TestRemoveDBRemovesTheSideFiles shows that the check removes
+// the journal itself.
+func TestCheckIgnoresTheHotJournalOfALeftoverCopy(t *testing.T) {
+	t.Chdir(t.TempDir())
+	newV010DB(t)
+
+	// A database with a hot journal: the journal of a transaction that was
+	// rolled back is played back when the database is opened again.
+	db, err := sql.Open(sqlite.DriverName, "leftover.db?_pragma=journal_mode(DELETE)&_pragma=synchronous(OFF)")
+	if err != nil {
+		t.Fatalf("open leftover.db: %v", err)
+	}
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.Exec("CREATE TABLE leftover (id INTEGER PRIMARY KEY, v TEXT)"); err != nil {
+		t.Fatalf("create the leftover table: %v", err)
+	}
+
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatalf("begin the transaction: %v", err)
+	}
+	if _, err := tx.Exec("CREATE TABLE other (id INTEGER)"); err != nil {
+		tx.Rollback()
+		t.Fatalf("create the other table: %v", err)
+	}
+	for range 200 {
+		if _, err := tx.Exec("INSERT INTO leftover (v) VALUES (?)", strings.Repeat("x", 500)); err != nil {
+			tx.Rollback()
+			t.Fatalf("insert a row: %v", err)
+		}
+	}
+
+	// The copy of the database and its journal are the leftovers of a check
+	// that was stopped in the middle of a migration.
+	copyFile(t, "leftover.db", "umono.db.check")
+	copyFile(t, "leftover.db-journal", "umono.db.check-journal")
+
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("roll back the transaction: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close leftover.db: %v", err)
+	}
+
+	var stdout, stderr bytes.Buffer
+	if code := runCheck(context.Background(), &stdout, &stderr); code != 0 {
+		t.Fatalf("run check: exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+
+	report := decodeReport(t, &stdout)
+	if !report.Passed {
+		t.Errorf("report passed = false, want true; failures: %v", report.Failures)
+	}
+	if len(report.Failures) != 0 {
+		t.Errorf("report failures = %v, want none", report.Failures)
+	}
+
+	assertNoCopy(t)
+}
+
+// copyFile copies the file at src to dst. The file must exist.
+func copyFile(t *testing.T, src, dst string) {
+	t.Helper()
+
+	content, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatalf("read %s: %v", src, err)
+	}
+	if err := os.WriteFile(dst, content, 0o666); err != nil {
+		t.Fatalf("write %s: %v", dst, err)
+	}
+}
+
+// The removal of a database removes its side files too, but not the side
+// files of another database.
+func TestRemoveDBRemovesTheSideFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	for _, name := range []string{
+		"x.db",
+		"x.db-journal",
+		"x.db-wal",
+		"x.db-shm",
+		"y.db-journal",
+	} {
+		if err := os.WriteFile(name, []byte("data"), 0o666); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+
+	if err := removeDB("x.db"); err != nil {
+		t.Fatalf("remove x.db: %v", err)
+	}
+
+	for _, name := range []string{
+		"x.db",
+		"x.db-journal",
+		"x.db-wal",
+		"x.db-shm",
+	} {
+		if _, err := os.Stat(name); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s exists, want it to be gone", name)
+		}
+	}
+
+	if _, err := os.Stat("y.db-journal"); err != nil {
+		t.Errorf("stat y.db-journal: %v, want it to exist", err)
+	}
+}
+
+// The removal of a database that does not exist succeeds.
+func TestRemoveDBWithoutFiles(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	if err := removeDB("x.db"); err != nil {
+		t.Fatalf("remove x.db: %v", err)
+	}
+}
+
+// The check writes only the report to stdout: the logs of the database go to
+// stderr.
+func TestCheckWritesOnlyTheReportToStdout(t *testing.T) {
+	original := slowQueryThreshold
+	t.Cleanup(func() {
+		slowQueryThreshold = original
+	})
+	// Every query is slower than the threshold, so GORM logs every query as
+	// slow.
+	slowQueryThreshold = time.Nanosecond
+
+	newV010DBWithTheme(t)
+
+	var stdout, stderr bytes.Buffer
+	if code := runCheck(context.Background(), &stdout, &stderr); code != 0 {
+		t.Fatalf("run check: exit code = %d, want 0; stderr: %s", code, stderr.String())
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	var report checkReport
+	if err := decoder.Decode(&report); err != nil {
+		t.Fatalf("decode the report %q: %v", stdout.String(), err)
+	}
+	if !report.Passed {
+		t.Errorf("report passed = false, want true; failures: %v", report.Failures)
+	}
+
+	// Nothing follows the report in stdout.
+	var rest json.RawMessage
+	if err := decoder.Decode(&rest); !errors.Is(err, io.EOF) {
+		t.Errorf("the rest of stdout = %q, want the end of the output; err = %v", rest, err)
+	}
+
+	if !strings.Contains(stderr.String(), "SLOW SQL") {
+		t.Errorf("stderr = %q, want the slow queries", stderr.String())
+	}
+}
+
+// The binary runs the check mode with the check argument: it writes the
+// report to stdout, needs no secret and writes no .env file.
+func TestCheckArgument(t *testing.T) {
+	if testing.Short() {
+		t.Skip("the test builds the binary")
+	}
+
+	bin := filepath.Join(t.TempDir(), "umono")
+	build := exec.Command("go", "build",
+		"-ldflags", "-X github.com/umono-cms/umono.Version=0.11.3",
+		"-o", bin, ".")
+	var buildStdout, buildStderr bytes.Buffer
+	build.Stdout = &buildStdout
+	build.Stderr = &buildStderr
+	if err := build.Run(); err != nil {
+		t.Fatalf("build the binary: %v; stderr: %s", err, buildStderr.String())
+	}
+
+	project := t.TempDir()
+	dir := project
+	t.Chdir(project)
+	newV010DB(t)
+
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf(".env exists, want it to be absent: %v", err)
+	}
+
+	env := []string{}
+	for _, kv := range os.Environ() {
+		if strings.HasPrefix(kv, "UMONO_SECRET=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+
+	cmd := exec.Command(bin, "check")
+	cmd.Dir = dir
+	cmd.Env = env
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("run the binary: %v; stderr: %s", err, stderr.String())
+	}
+
+	report := decodeReport(t, &stdout)
+	if report.Version != "0.11.3" {
+		t.Errorf("report version = %q, want %q", report.Version, "0.11.3")
+	}
+	if !report.Passed {
+		t.Errorf("report passed = false, want true; failures: %v", report.Failures)
+	}
+	if len(report.Failures) != 0 {
+		t.Errorf("report failures = %v, want none", report.Failures)
+	}
+
+	if _, err := os.Stat(filepath.Join(dir, ".env")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf(".env exists, want it to be absent: %v", err)
 	}
 
 	assertNoCopy(t)
