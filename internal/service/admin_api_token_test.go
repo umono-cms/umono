@@ -174,11 +174,6 @@ func TestAdminAPITokenCreateRefuses(t *testing.T) {
 			want:  ErrAdminAPITokenNameRequired,
 		},
 		{
-			name:  "name too long",
-			input: AdminAPITokenInput{Name: strings.Repeat("a", 101), Scopes: []string{AdminAPIScopeUpdatesRead}, Expiry: AdminAPITokenExpiry1Year},
-			want:  ErrAdminAPITokenNameTooLong,
-		},
-		{
 			name:  "no scopes",
 			input: AdminAPITokenInput{Name: "Monitor", Scopes: nil, Expiry: AdminAPITokenExpiry1Year},
 			want:  ErrAdminAPITokenScopeRequired,

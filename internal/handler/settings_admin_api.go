@@ -219,8 +219,6 @@ func adminAPITokenErrorKey(err error) (string, bool) {
 	switch {
 	case errors.Is(err, service.ErrAdminAPITokenNameRequired):
 		return "settings.admin_api.errors.name_required", true
-	case errors.Is(err, service.ErrAdminAPITokenNameTooLong):
-		return "settings.admin_api.errors.name_too_long", true
 	case errors.Is(err, service.ErrAdminAPITokenScopeRequired):
 		return "settings.admin_api.errors.scope_required", true
 	case errors.Is(err, service.ErrAdminAPITokenUnknownScope):

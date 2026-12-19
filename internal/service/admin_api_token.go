@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
@@ -55,10 +54,6 @@ var AdminAPITokenExpiries = []string{
 // when the admin does not choose one.
 const AdminAPITokenDefaultExpiry = AdminAPITokenExpiry1Year
 
-// AdminAPITokenNameMaxLength is how many characters at most the name of a
-// token of the Admin API has.
-const AdminAPITokenNameMaxLength = 100
-
 // AdminAPITokenExpiringWithin is how long before it expires a token of the
 // Admin API is reported as expiring soon: 14 days.
 const AdminAPITokenExpiringWithin = 14 * 24 * time.Hour
@@ -77,8 +72,6 @@ const (
 var (
 	// ErrAdminAPITokenNameRequired is a token without a name.
 	ErrAdminAPITokenNameRequired = errors.New("admin api token name required")
-	// ErrAdminAPITokenNameTooLong is a token whose name is too long.
-	ErrAdminAPITokenNameTooLong = errors.New("admin api token name too long")
 	// ErrAdminAPITokenScopeRequired is a token without any scope.
 	ErrAdminAPITokenScopeRequired = errors.New("admin api token scope required")
 	// ErrAdminAPITokenUnknownScope is a token with a scope that the Admin API
@@ -129,9 +122,6 @@ func (s *AdminAPITokenService) Create(input AdminAPITokenInput) (string, models.
 	name := strings.TrimSpace(input.Name)
 	if name == "" {
 		return "", models.AdminAPIToken{}, ErrAdminAPITokenNameRequired
-	}
-	if utf8.RuneCountInString(name) > AdminAPITokenNameMaxLength {
-		return "", models.AdminAPIToken{}, ErrAdminAPITokenNameTooLong
 	}
 
 	scopes, err := adminAPITokenScopes(input.Scopes)

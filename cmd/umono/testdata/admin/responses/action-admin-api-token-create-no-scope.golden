@@ -35,7 +35,6 @@ X-Powered-By: Umono
               name="name"
               type="text"
               value="Monitor"
-              maxlength="100"
               placeholder="Uptime Kuma"
               class="w-full rounded-xl border border-neutral-700 bg-neutral-900/50 px-4 py-3 text-sm text-neutral-200 outline-none transition-all duration-200 focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 placeholder:text-neutral-600"
             >
