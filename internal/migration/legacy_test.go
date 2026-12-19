@@ -33,7 +33,7 @@ func newV010DB(t *testing.T) *sql.DB {
 	t.Helper()
 
 	db := newRunTestDB(t)
-	if err := run(context.Background(), db, []migration{baselineOf(t)}); err != nil {
+	if err := run(context.Background(), db, []migration{baselineOf(t)}, noBefore()); err != nil {
 		t.Fatalf("run the baseline: %v", err)
 	}
 	if _, err := db.Exec("DROP TABLE migrations"); err != nil {
@@ -119,7 +119,7 @@ func hasTable(t *testing.T, db *sql.DB, name string) bool {
 func TestBaselineSetsUpTheRowsOfV010(t *testing.T) {
 	db := newRunTestDB(t)
 	before := time.Now().Add(-time.Second)
-	if err := run(context.Background(), db, []migration{baselineOf(t)}); err != nil {
+	if err := run(context.Background(), db, []migration{baselineOf(t)}, noBefore()); err != nil {
 		t.Fatalf("run the baseline: %v", err)
 	}
 
@@ -185,7 +185,7 @@ func TestAdoptRecordsTheBaselineOnADatabaseOfV010(t *testing.T) {
 	}
 	snapshot := snapshotOf(t, db)
 
-	if err := adopt(context.Background(), db); err != nil {
+	if err := adopt(context.Background(), db, noBefore()); err != nil {
 		t.Fatalf("adopt: %v", err)
 	}
 	if got, want := recordOf(t, db), []string{baselineName}; !slices.Equal(got, want) {
@@ -200,6 +200,84 @@ func TestAdoptRecordsTheBaselineOnADatabaseOfV010(t *testing.T) {
 	}
 }
 
+// A database of v0.10 without a record is backed up before the baseline is
+// recorded: the backup sees a database without a migrations table and without
+// any record in it. The backup is not called for a database that adopt does
+// not change.
+func TestAdoptBacksUpADatabaseOfV010BeforeTheBaseline(t *testing.T) {
+	db := newV010DB(t)
+
+	calls := 0
+	before := func() error {
+		calls++
+
+		var tables int
+		if err := db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'migrations'").Scan(&tables); err != nil {
+			t.Errorf("read the tables: %v", err)
+			return err
+		}
+		if tables > 0 {
+			var records int
+			if err := db.QueryRow("SELECT COUNT(*) FROM migrations").Scan(&records); err != nil {
+				t.Errorf("read the record of the migrations: %v", err)
+				return err
+			}
+			if records != 0 {
+				t.Errorf("the record of the migrations at the time of the backup: got %d rows, want %d", records, 0)
+			}
+		}
+
+		return nil
+	}
+
+	if err := adopt(context.Background(), db, before); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("calls of the backup: got %d, want %d", calls, 1)
+	}
+	if got, want := recordOf(t, db), []string{baselineName}; !slices.Equal(got, want) {
+		t.Errorf("record = %q, want %q", got, want)
+	}
+}
+
+// An empty database is left as it is by adopt, so it is not backed up.
+func TestAdoptDoesNotBackUpAnEmptyDatabase(t *testing.T) {
+	db := newRunTestDB(t)
+
+	calls := 0
+	before := func() error {
+		calls++
+		return nil
+	}
+
+	if err := adopt(context.Background(), db, before); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	if calls != 0 {
+		t.Errorf("calls of the backup: got %d, want %d", calls, 0)
+	}
+}
+
+// A database with a record is left as it is by adopt, so it is not backed up.
+func TestAdoptDoesNotBackUpADatabaseWithARecord(t *testing.T) {
+	db := newV010DB(t)
+	insertRecord(t, db, "v0.11.0/1-other")
+
+	calls := 0
+	before := func() error {
+		calls++
+		return nil
+	}
+
+	if err := adopt(context.Background(), db, before); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	if calls != 0 {
+		t.Errorf("calls of the backup: got %d, want %d", calls, 0)
+	}
+}
+
 // A database of v0.10 with an empty migrations table, as a development build
 // of v0.11 before the baseline left it, gets only the baseline in its record.
 func TestAdoptRecordsTheBaselineWithAnEmptyRecord(t *testing.T) {
@@ -208,7 +286,7 @@ func TestAdoptRecordsTheBaselineWithAnEmptyRecord(t *testing.T) {
 		t.Fatalf("create the migrations table: %v", err)
 	}
 
-	if err := adopt(context.Background(), db); err != nil {
+	if err := adopt(context.Background(), db, noBefore()); err != nil {
 		t.Fatalf("adopt: %v", err)
 	}
 	if got, want := recordOf(t, db), []string{baselineName}; !slices.Equal(got, want) {
@@ -221,7 +299,7 @@ func TestAdoptLeavesADatabaseWithARecord(t *testing.T) {
 	db := newV010DB(t)
 	insertRecord(t, db, "v0.11.0/1-other")
 
-	if err := adopt(context.Background(), db); err != nil {
+	if err := adopt(context.Background(), db, noBefore()); err != nil {
 		t.Fatalf("adopt: %v", err)
 	}
 	if got, want := recordOf(t, db), []string{"v0.11.0/1-other"}; !slices.Equal(got, want) {

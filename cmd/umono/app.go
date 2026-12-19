@@ -32,9 +32,29 @@ type umonoApp struct {
 // bodyLimit is the longest request body: the largest image upload.
 const bodyLimit = service.LocalStorageImageUploadBodyLimitMB * 1024 * 1024
 
+// startupOptions are what a start of Umono adds to the steps of newApp.
+type startupOptions struct {
+	// backup takes the update backup right before the first change of the
+	// pending migrations. nil takes none.
+	backup func(ctx context.Context) error
+	// strictThemes makes an active theme that fails the checks of startup
+	// an error of newApp, an *activeThemesError, instead of a broken theme
+	// whose group renders with the fallback.
+	strictThemes bool
+}
+
+// runMigrations applies the pending migrations. Only tests replace it.
+var runMigrations = migration.RunBackedUp
+
 // newApp migrates db, wires the services and handlers and registers the
 // routes. It does not listen.
 func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*umonoApp, error) {
+	return newAppWith(db, umonoSecret, devRoot, registryURL, startupOptions{})
+}
+
+// newAppWith is newApp with the steps that a start of Umono adds: the
+// update backup of the database and the strict check of the active themes.
+func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string, opts startupOptions) (*umonoApp, error) {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
@@ -42,7 +62,7 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	// The migrations alone set up and change the schema. The record of
 	// the migrations is read first, so a database newer than the binary
 	// is not touched.
-	if err := migration.Run(context.Background(), sqlDB); err != nil {
+	if err := runMigrations(context.Background(), sqlDB, opts.backup); err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
 	}
 
@@ -104,6 +124,15 @@ func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, regist
 	themeService := service.NewThemeService("themes", "themes-pending", service.NewContractService(repository.NewContractRepository(db)), repository.NewThemeRepository(db), theme.NewRegistry(registryURL))
 	sitePageService.SetPageThemes(themeService)
 	themeService.OnRenderInputChange(recomputeDiagnostics)
+	if opts.strictThemes {
+		failures, err := themeService.CheckActive(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("active themes err: %w", err)
+		}
+		if len(failures) > 0 {
+			return nil, &activeThemesError{failures: failures}
+		}
+	}
 	if err := themeService.LoadActive(context.Background()); err != nil {
 		log.Printf("error: load active themes: %v", err)
 	}

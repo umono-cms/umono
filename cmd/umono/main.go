@@ -8,11 +8,13 @@ import (
 	"log"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/joho/godotenv"
 	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/trust"
+	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/credentials"
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/sqlite"
@@ -45,41 +47,82 @@ func main() {
 	// new binary with it.
 	startEnv := os.Environ()
 
+	var db *gorm.DB
+	startup, err := service.BeginUpdateStartup(".", umono.Version, func(binary string) error {
+		return syscall.Exec(binary, os.Args, startEnv)
+	})
+	if err != nil {
+		log.Fatalf("update: %v", err)
+	}
+
+	// failStartup rolls back the update that waits for this start, when a
+	// step of the start fails. Without such an update it returns, and the
+	// start fails as before.
+	failStartup := func(err error) {
+		if !startup.Attempting() {
+			return
+		}
+		reason, detail := rollbackReason(err)
+		log.Printf("update: the start failed (%s): %s; rolling back", reason, detail)
+		if db != nil {
+			if sqlDB, err := db.DB(); err == nil {
+				sqlDB.Close()
+			}
+		}
+		log.Fatalf("update: roll back: %v", startup.RollBack(reason, detail))
+	}
+
 	if err := godotenv.Load(); err != nil {
+		failStartup(err)
 		panic("Error loading .env file!")
 	}
 
 	umonoSecret, err := newUmonoSecretFromEnv()
 	if err != nil {
+		failStartup(err)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
 	if err := ensureAdminCredentials(); err != nil {
+		failStartup(err)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
 	devRoot, err := devRootFromEnv()
 	if err != nil {
+		failStartup(err)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
 	registryURL, err := registryURLFromEnv()
 	if err != nil {
+		failStartup(err)
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
-	db, err := openDB("umono.db", os.Stdout)
+	db, err = openDB("umono.db", os.Stdout)
 	if err != nil {
+		failStartup(err)
 		log.Fatal("db err", err)
 	}
 
-	app, err := newApp(db, umonoSecret, devRoot, registryURL)
+	app, err := newAppWith(db, umonoSecret, devRoot, registryURL, startupOptions{
+		backup: func(ctx context.Context) error {
+			return takeUpdateBackup(ctx, startup)
+		},
+		strictThemes: startup.Attempting() && !startup.AllowThemeBreak(),
+	})
 	if err != nil {
+		failStartup(err)
 		log.Fatal(err)
+	}
+
+	if err := app.updateChecks.RecordRolledBack(); err != nil {
+		log.Printf("update: %v", err)
 	}
 
 	port := ":8999"
@@ -89,7 +132,9 @@ func main() {
 
 	srv := newServer(port, app)
 
-	log.Fatal(serveUntilRestart(srv, app, db, startEnv))
+	err = serveUntilRestart(srv, app, db, startEnv, startup.Confirm)
+	failStartup(err)
+	log.Fatal(err)
 }
 
 // slowQueryThreshold is the duration above which GORM logs a query as slow.

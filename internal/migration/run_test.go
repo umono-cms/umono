@@ -12,6 +12,12 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// noBefore is the hook of a run that changes nothing before the migrations:
+// the hook of a run without a backup.
+func noBefore() func() error {
+	return func() error { return nil }
+}
+
 // newRunTestDB opens a database in a temporary directory for the test of the
 // runner.
 func newRunTestDB(t *testing.T) *sql.DB {
@@ -99,10 +105,10 @@ func TestRunCreatesTheRecordForAnEmptyList(t *testing.T) {
 	db := newRunTestDB(t)
 	ctx := context.Background()
 
-	if err := run(ctx, db, nil); err != nil {
+	if err := run(ctx, db, nil, noBefore()); err != nil {
 		t.Fatalf("first run: got error %v, want no error", err)
 	}
-	if err := run(ctx, db, nil); err != nil {
+	if err := run(ctx, db, nil, noBefore()); err != nil {
 		t.Fatalf("second run: got error %v, want no error", err)
 	}
 
@@ -126,7 +132,7 @@ func TestRunSortsByVersionAndNumber(t *testing.T) {
 		log.migration("v0.10.0/0-e"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("run: got error %v, want no error", err)
 	}
 
@@ -163,10 +169,10 @@ func TestRunAppliesAMigrationOnce(t *testing.T) {
 		log.migration("v0.11.0/1-b"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("first run: got error %v, want no error", err)
 	}
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("second run: got error %v, want no error", err)
 	}
 
@@ -196,7 +202,7 @@ func TestRunDoesNotRecordAFailedMigration(t *testing.T) {
 		log.migration("v0.11.0/2-c"),
 	}
 
-	err := run(ctx, db, list)
+	err := run(ctx, db, list, noBefore())
 	if err == nil {
 		t.Fatalf("run: got no error, want an error")
 	}
@@ -242,7 +248,7 @@ func TestRunRefusesAnUnknownName(t *testing.T) {
 		log.migration("v0.12.0/0-b"),
 	}
 
-	err := run(ctx, db, list)
+	err := run(ctx, db, list, noBefore())
 	if err == nil {
 		t.Fatalf("run: got no error, want an error")
 	}
@@ -281,7 +287,7 @@ func TestRunRefusesASkippedName(t *testing.T) {
 		log.migration("v0.12.0/0-b"),
 	}
 
-	err := run(ctx, db, list)
+	err := run(ctx, db, list, noBefore())
 	if err == nil {
 		t.Fatalf("run: got no error, want an error")
 	}
@@ -322,7 +328,7 @@ func TestRunRefusesSkippedNames(t *testing.T) {
 		log.migration("v0.12.0/0-b"),
 	}
 
-	err := run(ctx, db, list)
+	err := run(ctx, db, list, noBefore())
 	if err == nil {
 		t.Fatalf("run: got no error, want an error")
 	}
@@ -361,7 +367,7 @@ func TestRunReplacingRunsInThePlaceOfTheOld(t *testing.T) {
 		log.replacing("v0.11.2/0-a-fix", "v0.11.0/1-a"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("run: got error %v, want no error", err)
 	}
 
@@ -403,7 +409,7 @@ func TestRunReplacingIsOnlyRecordedWhenTheOldIsApplied(t *testing.T) {
 		log.replacing("v0.11.2/0-a-fix", "v0.11.0/1-a"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("run: got error %v, want no error", err)
 	}
 
@@ -442,7 +448,7 @@ func TestRunReplacedIsNotSkippedWhenTheReplacingIsApplied(t *testing.T) {
 		log.replacing("v0.11.2/0-a-fix", "v0.11.0/1-a"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("run: got error %v, want no error", err)
 	}
 
@@ -480,7 +486,7 @@ func TestRunReplacingIsSkipped(t *testing.T) {
 		log.replacing("v0.11.2/0-a-fix", "v0.11.0/1-a"),
 	}
 
-	err := run(ctx, db, list)
+	err := run(ctx, db, list, noBefore())
 	if err == nil {
 		t.Fatalf("run: got no error, want an error")
 	}
@@ -521,7 +527,7 @@ func TestRunReplacingAReplacing(t *testing.T) {
 		log.replacing("v0.11.3/0-a-fix-again", "v0.11.2/0-a-fix"),
 	}
 
-	if err := run(ctx, db, list); err != nil {
+	if err := run(ctx, db, list, noBefore()); err != nil {
 		t.Fatalf("run: got error %v, want no error", err)
 	}
 
@@ -536,6 +542,133 @@ func TestRunReplacingAReplacing(t *testing.T) {
 		"v0.11.2/0-a-fix",
 		"v0.11.3/0-a-fix-again",
 	}
+	if got := recordOf(t, db); !slices.Equal(got, wantRecord) {
+		t.Fatalf("record: got %v, want %v", got, wantRecord)
+	}
+}
+
+// The backup runs once, before the first pending migration, and it sees the
+// database as it was before the migrations.
+func TestRunBackedUpCallsBackupOnceBeforeThePendingMigrations(t *testing.T) {
+	db := newRunTestDB(t)
+	ctx := context.Background()
+
+	var log runLog
+	list := []migration{
+		log.migration("v0.11.0/0-a"),
+		log.migration("v0.11.1/0-b"),
+	}
+
+	calls := 0
+	var seen []string
+	backup := func(ctx context.Context) error {
+		calls++
+		seen = recordOf(t, db)
+		return nil
+	}
+
+	before := backupOnce(ctx, backup)
+	if err := run(ctx, db, list, before); err != nil {
+		t.Fatalf("run: got error %v, want no error", err)
+	}
+
+	if calls != 1 {
+		t.Fatalf("calls of the backup: got %d, want %d", calls, 1)
+	}
+	if want := []string{}; !slices.Equal(seen, want) {
+		t.Fatalf("record at the time of the backup: got %v, want %v", seen, want)
+	}
+
+	wantLog := []string{"v0.11.0/0-a", "v0.11.1/0-b"}
+	if got := []string(log); !slices.Equal(got, wantLog) {
+		t.Fatalf("log: got %v, want %v", got, wantLog)
+	}
+
+	// The migrations are applied now, so a second run has nothing pending and
+	// the backup is not called again.
+	calls = 0
+	before = backupOnce(ctx, backup)
+	if err := run(ctx, db, list, before); err != nil {
+		t.Fatalf("second run: got error %v, want no error", err)
+	}
+	if calls != 0 {
+		t.Fatalf("calls of the backup in the second run: got %d, want %d", calls, 0)
+	}
+}
+
+// A failing backup stops the run before it applies any migration.
+func TestRunBackedUpDoesNotApplyWhenTheBackupFails(t *testing.T) {
+	db := newRunTestDB(t)
+	ctx := context.Background()
+
+	var log runLog
+	list := []migration{
+		log.migration("v0.11.0/0-a"),
+		log.migration("v0.11.1/0-b"),
+	}
+
+	failure := errors.New("the backup failed")
+	before := func() error { return failure }
+
+	err := run(ctx, db, list, before)
+	if err == nil {
+		t.Fatalf("run: got no error, want an error")
+	}
+	if !errors.Is(err, failure) {
+		t.Fatalf("error: got %v, want it to be %v", err, failure)
+	}
+
+	wantLog := []string{}
+	if got := []string(log); !slices.Equal(got, wantLog) {
+		t.Fatalf("log: got %v, want %v", got, wantLog)
+	}
+
+	wantRecord := []string{}
+	if got := recordOf(t, db); !slices.Equal(got, wantRecord) {
+		t.Fatalf("record: got %v, want %v", got, wantRecord)
+	}
+}
+
+// A refused database is left alone, and the backup is not called.
+func TestRunBackedUpDoesNotBackUpARefusedDatabase(t *testing.T) {
+	db := newRunTestDB(t)
+	ctx := context.Background()
+
+	insertRecord(t, db, "v0.11.0/0-a", "v0.13.0/0-new")
+
+	var log runLog
+	list := []migration{
+		log.migration("v0.11.0/0-a"),
+		log.migration("v0.12.0/0-b"),
+	}
+
+	calls := 0
+	before := func() error {
+		calls++
+		return nil
+	}
+
+	err := run(ctx, db, list, before)
+	if err == nil {
+		t.Fatalf("run: got no error, want an error")
+	}
+	var refused *RefusedError
+	if !errors.As(err, &refused) {
+		t.Fatalf("error: got %v, want a *RefusedError", err)
+	}
+	if refused.Reason != ReasonUnknownName {
+		t.Fatalf("reason: got %q, want %q", refused.Reason, ReasonUnknownName)
+	}
+	if calls != 0 {
+		t.Fatalf("calls of the backup: got %d, want %d", calls, 0)
+	}
+
+	wantLog := []string{}
+	if got := []string(log); !slices.Equal(got, wantLog) {
+		t.Fatalf("log: got %v, want %v", got, wantLog)
+	}
+
+	wantRecord := []string{"v0.11.0/0-a", "v0.13.0/0-new"}
 	if got := recordOf(t, db); !slices.Equal(got, wantRecord) {
 		t.Fatalf("record: got %v, want %v", got, wantRecord)
 	}

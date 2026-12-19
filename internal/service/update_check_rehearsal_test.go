@@ -16,8 +16,8 @@ func checkBinary(body string) []byte {
 	return []byte("#!/bin/sh\n" + body)
 }
 
-// writeRolledBack writes the record of a rolled back update in dir.
-func writeRolledBack(t *testing.T, dir string, record map[string]any) {
+// writeRolledBackFile writes the record of a rolled back update in dir.
+func writeRolledBackFile(t *testing.T, dir string, record map[string]any) {
 	t.Helper()
 
 	data, err := json.Marshal(record)
@@ -320,7 +320,7 @@ func TestRoundDoesNotRetryARolledBackRelease(t *testing.T) {
 
 	svc := newReleaseDownloadService(t, rs, verifier)
 
-	writeRolledBack(t, svc.projectDir, map[string]any{
+	writeRolledBackFile(t, svc.projectDir, map[string]any{
 		"version": "0.11.3",
 		"reason":  "migration",
 		"detail":  "v0.11.3/0-x: boom",
@@ -363,7 +363,7 @@ func TestRoundDoesNotRetryAReleaseOlderThanTheRolledBackOne(t *testing.T) {
 
 	svc := newReleaseDownloadService(t, rs, verifier)
 
-	writeRolledBack(t, svc.projectDir, map[string]any{
+	writeRolledBackFile(t, svc.projectDir, map[string]any{
 		"version": "0.11.4",
 		"reason":  "migration",
 		"detail":  "v0.11.4/0-x: boom",
@@ -399,7 +399,7 @@ func TestRoundTriesAReleaseNewerThanTheRolledBackOne(t *testing.T) {
 
 	svc := newReleaseDownloadService(t, rs, verifier)
 
-	writeRolledBack(t, svc.projectDir, map[string]any{
+	writeRolledBackFile(t, svc.projectDir, map[string]any{
 		"version": "0.11.2",
 		"reason":  "migration",
 		"detail":  "v0.11.2/0-x: boom",

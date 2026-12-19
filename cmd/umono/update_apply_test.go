@@ -99,7 +99,7 @@ func TestHelperUpdateProcess(t *testing.T) {
 
 	// serveUntilRestart does not return: the update replaces the process
 	// with the new binary.
-	t.Fatal(serveUntilRestart(newServer("127.0.0.1:0", app), app, db, os.Environ()))
+	t.Fatal(serveUntilRestart(newServer("127.0.0.1:0", app), app, db, os.Environ(), func() error { return nil }))
 }
 
 // newUpdateTestKey returns a minisign key pair of the tests: the key id,
