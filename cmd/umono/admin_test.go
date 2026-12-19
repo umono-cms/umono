@@ -219,6 +219,10 @@ func TestAdminPages(t *testing.T) {
 		// The settings menu swaps only the content and the menu.
 		{name: "settings-updates-htmx", method: http.MethodGet, path: "/admin/settings/updates", htmx: true, signedIn: true,
 			header: map[string]string{"HX-Target": "settings-content"}},
+		get("settings-admin-api", "/admin/settings/admin-api"),
+		// The settings menu swaps only the content and the menu.
+		{name: "settings-admin-api-htmx", method: http.MethodGet, path: "/admin/settings/admin-api", htmx: true, signedIn: true,
+			header: map[string]string{"HX-Target": "settings-content"}},
 		get("settings-about", "/admin/settings/about"),
 		get("system", "/admin/system"),
 		get("system-jobs", "/admin/system/jobs"),
@@ -246,6 +250,7 @@ func TestAdminPagesInAnotherLanguage(t *testing.T) {
 	checkAdminResponses(t, app, responses, ids, []adminRequest{
 		{name: "settings-general-tr", method: http.MethodGet, path: "/admin/settings/general", signedIn: true},
 		{name: "settings-updates-tr", method: http.MethodGet, path: "/admin/settings/updates", signedIn: true},
+		{name: "settings-admin-api-tr", method: http.MethodGet, path: "/admin/settings/admin-api", signedIn: true},
 		{name: "login-tr", method: http.MethodGet, path: "/admin/login"},
 	})
 }
