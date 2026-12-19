@@ -1327,18 +1327,6 @@ func TestStartupRemovesAHalfWrittenBackup(t *testing.T) {
 		t.Errorf("the backup does not hold the table startup_test\n%s", out.String())
 	}
 
-	// The next update takes a new backup, which replaces the backup of the
-	// earlier update: the script of the update copies the database to
-	// umono.db.previous.
-	db, err := os.ReadFile(filepath.Join(dir, "umono.db"))
-	if err != nil {
-		t.Fatalf("read umono.db: %v", err)
-	}
-
-	if err := os.WriteFile(filepath.Join(dir, service.UpdateBackupName), db, 0o644); err != nil {
-		t.Fatalf("write %s: %v", service.UpdateBackupName, err)
-	}
-
 	// The marker of the update that waits for the start.
 	writeStartupMarker(t, dir, map[string]any{
 		"version": "0.11.4",
