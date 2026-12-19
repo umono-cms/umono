@@ -1,6 +1,7 @@
 {
   "migrations": {
     "v0.11.0/0-baseline": "d2e514106cdb3ca66e7073660f10db061e100eb0f3d22f2226f2d0038d9fe085",
+    "v0.11.0/1-rebuild-tables": "bf2f51cf182c36863721e4a1c62c66dd71c4573be503283d4f937d0cc31eeab2",
     "v0.11.0/2-applied-updates": "dbf58faab669554083d15dac42f58abfc67ea02149f4e4a00ebd1095ccbd887c"
   },
   "min_cli_version": "0.4.0",
