@@ -71,3 +71,6 @@ dist/
 public/css/style.css
 .codex
 uploads/
+
+# The fixtures of the migration result comparison are committed.
+!/migrationresult/testdata/fixtures/**

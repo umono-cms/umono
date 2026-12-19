@@ -87,6 +87,14 @@ The tests build `./cmd/umono` and start it in a temporary directory with its own
 
 Set `E2E_ARTIFACTS` to a directory to keep a Playwright trace and a screenshot of each failing test. Open a trace with `go run github.com/mxschmitt/playwright-go/cmd/playwright show-trace <file>`. CI uploads them as the `e2e-artifacts` artifact.
 
+### Migration Result Comparison
+A site upgraded from a published release must end up in the state that the current code sets up from nothing, whatever SQLite driver and Go each binary was built with. The comparison in `migrationresult/` builds `./cmd/umono`, downloads the `linux_amd64` archive of every published release from v0.10.0 on and checks it against `migrationresult/releases.sha256`. It runs both paths as processes, from an empty directory and from each fixture in `migrationresult/testdata/fixtures/`, and compares the directories. It needs the network and carries the `migrationresult` build tag:
+```bash
+go test -tags migrationresult ./migrationresult/
+```
+
+Set `GITHUB_TOKEN` to list the releases with a higher rate limit. The comparison fails while a published release has no line in `releases.sha256`, so the SHA-256 of a new release's `linux_amd64` archive is added by a PR right after it is published. A fixture is set up once by a release binary, filled with SQL and committed, and is never changed: new data is a new fixture.
+
 ### Contributing
 Umono is a small, opinionated project built on the idea of simplicity and clear separation of concerns. I genuinely appreciate any help—whether it's fixing a simple typo, improving the documentation, or tackling a bug.
 
