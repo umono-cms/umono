@@ -93,6 +93,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	optionService := service.NewOptionService(optionRepo, bundle)
 	updateChecks := service.NewUpdateCheckService(optionRepo, optionService, umono.Version, devRoot != "", latestReleaseURL, releaseVerifier)
 	updateStatus := service.NewUpdateStatusService(updateChecks, optionService, repository.NewAppliedUpdateRepository(db), umono.Version, devRoot != "")
+	adminAPITokenService := service.NewAdminAPITokenService(repository.NewAdminAPITokenRepository(db))
 	// The favicon is loaded into memory at startup, so serving it does not read the database.
 	faviconService, err := service.NewFaviconService(repository.NewFaviconRepository(db))
 	if err != nil {
@@ -170,7 +171,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	sitePageHandler := handler.NewSitePageHandler(sitePageService, componentService, themeService)
 	componentHandler := handler.NewComponentHandler(componentService, sitePageService)
 	mediaHandler := handler.NewMediaHandler(mediaService, storageService, optionService)
-	settingsHandler := handler.NewSettingsHandler(settingsService, optionService, sitePageService, storageService, themeService)
+	settingsHandler := handler.NewSettingsHandler(settingsService, optionService, sitePageService, storageService, themeService, adminAPITokenService)
 	systemHandler := handler.NewSystemHandler(systemService, jobService, sitePageService)
 	contextHandler := handler.NewContextHandler(siteContextService, sitePageService)
 	optionHandler := handler.NewOptionHandler(optionService)
@@ -245,6 +246,9 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 		{"POST /admin/settings/themes/pending/reject", htmxOnly(handler.Func(settingsHandler.RejectPending))},
 		{"POST /admin/settings/themes/records/delete", htmxOnly(handler.Func(settingsHandler.DeleteContractRecord))},
 		{"GET /admin/settings/updates", page(handler.Func(settingsHandler.RenderUpdates))},
+		{"GET /admin/settings/admin-api", page(handler.Func(settingsHandler.RenderAdminAPI))},
+		{"POST /admin/settings/admin-api/tokens", htmxOnly(handler.Func(settingsHandler.CreateAdminAPIToken))},
+		{"DELETE /admin/settings/admin-api/tokens/{id}", htmxOnly(handler.Func(settingsHandler.RevokeAdminAPIToken))},
 		{"GET /admin/settings/about", page(handler.Func(settingsHandler.RenderAbout))},
 		{"POST /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Upload))},
 		{"DELETE /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Remove))},

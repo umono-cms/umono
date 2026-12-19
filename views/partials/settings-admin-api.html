@@ -1,0 +1,186 @@
+<div id="settings-admin-api-content" class="flex-1 flex overflow-hidden h-full">
+  <div class="flex-1 flex flex-col min-h-0 overflow-y-auto">
+    <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold text-neutral-200">{{ t .I18n "settings.admin_api.title" }}</h2>
+      </div>
+      <p class="text-sm text-neutral-500">{{ t .I18n "settings.admin_api.description" }}</p>
+    </header>
+
+    <div class="p-6 max-w-3xl space-y-6">
+      {{ if .AdminAPI.NewToken }}
+      <div class="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+        <p class="font-medium">{{ t .I18n "settings.admin_api.created_title" }}</p>
+        <p class="mt-1 text-xs leading-5 text-emerald-100/80">{{ .AdminAPI.NewTokenName }}</p>
+        <p class="mt-1 text-xs leading-5 text-emerald-100/80">{{ t .I18n "settings.admin_api.created_description" }}</p>
+        <div class="mt-3 flex items-start justify-between gap-4">
+          <pre class="min-w-0 flex-1 select-all overflow-x-auto rounded-2xl border border-neutral-800 bg-neutral-950/60 px-4 py-3 text-xs leading-6 text-neutral-300"><code id="admin-api-new-token">{{ .AdminAPI.NewToken }}</code></pre>
+          <button
+            type="button"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-neutral-700 bg-neutral-900/60 px-3 py-2 text-sm font-medium text-neutral-200 transition-all duration-200 hover:border-purple-500/50 hover:bg-purple-500/10 hover:text-white active:scale-[0.98] cursor-pointer"
+            title="{{ t .I18n "settings.admin_api.copy" }}"
+            data-clipboard-button
+            data-clipboard-text="{{ .AdminAPI.NewToken }}"
+            data-clipboard-label="{{ t .I18n "settings.admin_api.copy" }}"
+            data-clipboard-copied-label="{{ t .I18n "settings.admin_api.copied" }}"
+            data-clipboard-error-label="{{ t .I18n "settings.admin_api.copy_failed" }}"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            <span data-clipboard-status>{{ t .I18n "settings.admin_api.copy" }}</span>
+          </button>
+        </div>
+      </div>
+      {{ end }}
+
+      <section class="overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40">
+        <div class="border-b border-neutral-800 px-5 py-4">
+          <h3 class="text-sm font-semibold text-neutral-200">{{ t .I18n "settings.admin_api.new.title" }}</h3>
+          <p class="mt-1 text-xs text-neutral-500">{{ t .I18n "settings.admin_api.new.description" }}</p>
+        </div>
+        <form
+          id="admin-api-token-form"
+          class="space-y-6 p-6"
+          hx-post="/admin/settings/admin-api/tokens"
+          hx-target="#settings-admin-api-content"
+          hx-swap="outerHTML"
+          hx-disabled-elt="#admin-api-token-create-button"
+        >
+          <div class="space-y-2">
+            <label class="ml-1 text-sm font-medium text-neutral-300" for="admin-api-token-name">{{ t .I18n "settings.admin_api.name" }}</label>
+            <input
+              id="admin-api-token-name"
+              name="name"
+              type="text"
+              value="{{ .AdminAPI.Form.Name }}"
+              maxlength="100"
+              placeholder="{{ t .I18n "settings.admin_api.name_placeholder" }}"
+              class="w-full rounded-xl border border-neutral-700 bg-neutral-900/50 px-4 py-3 text-sm text-neutral-200 outline-none transition-all duration-200 focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 placeholder:text-neutral-600"
+            >
+          </div>
+
+          <div class="space-y-3">
+            <label class="ml-1 text-sm font-medium text-neutral-300">{{ t .I18n "settings.admin_api.scopes" }}</label>
+            {{ range .AdminAPI.Form.Scopes }}
+            <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+              <input
+                name="scopes"
+                type="checkbox"
+                value="{{ .Value }}"
+                {{ if .Checked }}checked{{ end }}
+                class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+              >
+              <span class="space-y-1">
+                <span class="block text-sm font-medium text-neutral-200"><code>{{ .Value }}</code></span>
+                <span class="block text-xs leading-5 text-neutral-500">{{ t $.I18n (printf "settings.admin_api.scope.%s" .Value) }}</span>
+              </span>
+            </label>
+            {{ end }}
+          </div>
+
+          <div class="space-y-2">
+            <label class="ml-1 text-sm font-medium text-neutral-300" for="admin-api-token-expiry">{{ t .I18n "settings.admin_api.expiry" }}</label>
+            <select
+              id="admin-api-token-expiry"
+              name="expiry"
+              class="w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200"
+            >
+              {{ range .AdminAPI.Form.Expiries }}
+              <option value="{{ .Value }}"{{ if .Selected }} selected{{ end }}>{{ t $.I18n (printf "settings.admin_api.expiry_%s" .Value) }}</option>
+              {{ end }}
+            </select>
+          </div>
+
+          {{ if .AdminAPI.Form.Error }}
+          <div class="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            {{ .AdminAPI.Form.Error }}
+          </div>
+          {{ end }}
+
+          <div>
+            <button
+              id="admin-api-token-create-button"
+              type="submit"
+              class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+            >
+              <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>{{ t .I18n "settings.admin_api.create" }}</span>
+              </span>
+              <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+                <span class="h-4 w-4">
+                  {{ template "partials/spinner" . }}
+                </span>
+              </span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40">
+        <div class="border-b border-neutral-800 px-5 py-4">
+          <h3 class="text-sm font-semibold text-neutral-200">{{ t .I18n "settings.admin_api.list.title" }}</h3>
+          <p class="mt-1 text-xs text-neutral-500">{{ t .I18n "settings.admin_api.list.description" }}</p>
+        </div>
+        {{ if .AdminAPI.Tokens }}
+        <div class="divide-y divide-neutral-800">
+          {{ range .AdminAPI.Tokens }}
+          <div class="px-5 py-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="truncate text-sm font-medium text-neutral-200">{{ .Name }}</p>
+                  {{ if eq .Status "expiring_soon" }}
+                  <span class="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-200">{{ t $.I18n "settings.admin_api.status.expiring_soon" }}</span>
+                  {{ else if eq .Status "expired" }}
+                  <span class="rounded-full border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-medium text-red-200">{{ t $.I18n "settings.admin_api.status.expired" }}</span>
+                  {{ end }}
+                </div>
+                {{ if .Scopes }}
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  {{ range .Scopes }}
+                  <code class="rounded-lg border border-neutral-800 bg-neutral-950/60 px-2 py-0.5 text-[11px] text-neutral-300">{{ . }}</code>
+                  {{ end }}
+                </div>
+                {{ end }}
+              </div>
+              <button
+                type="button"
+                class="shrink-0 cursor-pointer text-xs font-medium text-red-400 transition-colors hover:text-red-300"
+                hx-delete="/admin/settings/admin-api/tokens/{{ .ID }}"
+                hx-confirm="{{ t $.I18n "settings.admin_api.revoke_confirm" }}"
+                hx-target="#settings-admin-api-content"
+                hx-swap="outerHTML"
+              >
+                {{ t $.I18n "settings.admin_api.revoke" }}
+              </button>
+            </div>
+            <div class="mt-3 grid gap-4 md:grid-cols-3">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">{{ t $.I18n "settings.admin_api.created_at" }}</p>
+                <p class="text-sm text-neutral-200">{{ .CreatedAt }}</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">{{ t $.I18n "settings.admin_api.last_used_at" }}</p>
+                <p class="text-sm text-neutral-200">{{ if .LastUsedAt }}{{ .LastUsedAt }}{{ else }}{{ t $.I18n "settings.admin_api.never_used" }}{{ end }}</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">{{ t $.I18n "settings.admin_api.expires_at" }}</p>
+                <p class="text-sm text-neutral-200">{{ if .ExpiresAt }}{{ .ExpiresAt }}{{ else }}{{ t $.I18n "settings.admin_api.never_expires" }}{{ end }}</p>
+              </div>
+            </div>
+          </div>
+          {{ end }}
+        </div>
+        {{ else }}
+        <div class="px-5 py-6">
+          <p class="text-sm text-neutral-500">{{ t .I18n "settings.admin_api.list.empty" }}</p>
+        </div>
+        {{ end }}
+      </section>
+    </div>
+  </div>
+</div>
