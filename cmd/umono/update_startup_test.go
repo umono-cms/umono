@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -497,6 +498,41 @@ func hasStartupTable(t *testing.T, dir string) bool {
 	return name == "startup_test"
 }
 
+// appliedUpdatesOf returns the versions of the history of the applied
+// updates of the database of dir, the newest first.
+func appliedUpdatesOf(t *testing.T, dir string) []string {
+	t.Helper()
+
+	db, err := sql.Open(sqlite.DriverName, filepath.Join(dir, "umono.db"))
+	if err != nil {
+		t.Fatalf("open umono.db: %v", err)
+	}
+	defer db.Close()
+
+	rows, err := db.Query("SELECT version FROM applied_updates ORDER BY applied_at DESC, id DESC")
+	if err != nil {
+		t.Fatalf("read the history of the applied updates: %v", err)
+	}
+	defer rows.Close()
+
+	versions := []string{}
+
+	for rows.Next() {
+		var version string
+		if err := rows.Scan(&version); err != nil {
+			t.Fatalf("read a version of the history of the applied updates: %v", err)
+		}
+
+		versions = append(versions, version)
+	}
+
+	if err := rows.Err(); err != nil {
+		t.Fatalf("read the history of the applied updates: %v", err)
+	}
+
+	return versions
+}
+
 // startupOptionOf returns the value of the option key of the database of
 // dir.
 func startupOptionOf(t *testing.T, dir, key string) string {
@@ -671,6 +707,11 @@ func TestStartupRollsBackAFailedMigration(t *testing.T) {
 
 	if hasStartupTable(t, dir) {
 		t.Errorf("the table startup_test exists\n%s", out.String())
+	}
+
+	// A rolled back update is not in the history.
+	if got := appliedUpdatesOf(t, dir); len(got) != 0 {
+		t.Errorf("the history of the applied updates holds %v, want it to be empty\n%s", got, out.String())
 	}
 }
 
@@ -998,6 +1039,11 @@ func TestStartupConfirmsAnUpdate(t *testing.T) {
 	// The migration is in place: the table it created is in the database.
 	if !hasStartupTable(t, dir) {
 		t.Errorf("the table startup_test does not exist\n%s", out.String())
+	}
+
+	// The history of the applied updates holds the confirmed update.
+	if got, want := appliedUpdatesOf(t, dir), []string{"0.11.3"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the history of the applied updates holds %v, want %v\n%s", got, want, out.String())
 	}
 
 	// The new binary is in place: the update was not rolled back.
