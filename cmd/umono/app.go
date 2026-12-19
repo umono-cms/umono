@@ -26,7 +26,8 @@ type umonoApp struct {
 	http.Handler
 	adminRoutes []string
 
-	updateChecks *service.UpdateCheckService // started by main, not by newApp
+	updateChecks *service.UpdateCheckService  // started by main, not by newApp
+	updateStatus *service.UpdateStatusService // the status of the updates, for the admin interface and the Admin API
 }
 
 // bodyLimit is the longest request body: the largest image upload.
@@ -91,6 +92,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	}
 	optionService := service.NewOptionService(optionRepo, bundle)
 	updateChecks := service.NewUpdateCheckService(optionRepo, optionService, umono.Version, devRoot != "", latestReleaseURL, releaseVerifier)
+	updateStatus := service.NewUpdateStatusService(updateChecks, optionService, repository.NewAppliedUpdateRepository(db), umono.Version, devRoot != "")
 	// The favicon is loaded into memory at startup, so serving it does not read the database.
 	faviconService, err := service.NewFaviconService(repository.NewFaviconRepository(db))
 	if err != nil {
@@ -309,5 +311,5 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
 	}
-	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks}, nil
+	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks, updateStatus: updateStatus}, nil
 }

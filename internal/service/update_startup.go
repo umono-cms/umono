@@ -306,6 +306,15 @@ func (s *UpdateStartup) Attempting() bool {
 	return s.marker != nil
 }
 
+// Version returns the version of the update that waits for this start, as
+// .update-pending holds it, "" when no update waits.
+func (s *UpdateStartup) Version() string {
+	if s.marker == nil {
+		return ""
+	}
+	return s.marker.Version
+}
+
 // AllowThemeBreak reports whether the update may break the active themes: an
 // update waits for this start and the marker allows it.
 func (s *UpdateStartup) AllowThemeBreak() bool {

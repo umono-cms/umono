@@ -235,6 +235,7 @@ type UpdateCheckRound struct {
 type UpdateCheckState struct {
 	LastCheck         *UpdateCheckRound `json:"last_check,omitempty"`
 	LastSuccessAt     *time.Time        `json:"last_success_at,omitempty"`
+	FailingSince      *time.Time        `json:"failing_since,omitempty"`      // the first failed round of the failed rounds since the last ok round, nil while the last round is ok
 	Available         string            `json:"available,omitempty"`          // the latest release found, as 0.11.3
 	Target            string            `json:"target,omitempty"`             // the version to apply, "" for none
 	UnverifiedRelease string            `json:"unverified_release,omitempty"` // a release to apply whose signature is missing or does not verify
@@ -585,6 +586,16 @@ func (s *UpdateCheckService) RunRound(ctx context.Context) error {
 				return err
 			}
 		}
+	}
+
+	// A run of failed rounds keeps the time of its first round, so that a
+	// site whose checks never succeeded still shows when they started to fail.
+	if state.LastCheck != nil && !state.LastCheck.OK {
+		if state.FailingSince == nil {
+			state.FailingSince = &at
+		}
+	} else {
+		state.FailingSince = nil
 	}
 
 	data, err := json.Marshal(state)

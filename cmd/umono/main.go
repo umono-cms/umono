@@ -132,7 +132,20 @@ func main() {
 
 	srv := newServer(port, app)
 
-	err = serveUntilRestart(srv, app, db, startEnv, startup.Confirm)
+	// confirm confirms the update that waits for this start and records it
+	// in the history of the updates.
+	confirm := func() error {
+		version := startup.Version()
+		if err := startup.Confirm(); err != nil {
+			return err
+		}
+		if version == "" {
+			return nil
+		}
+		return app.updateStatus.RecordApplied(version)
+	}
+
+	err = serveUntilRestart(srv, app, db, startEnv, confirm)
 	failStartup(err)
 	log.Fatal(err)
 }

@@ -393,3 +393,53 @@ func TestUpdateCheckStateOnAnEmptyDatabase(t *testing.T) {
 		t.Fatalf("State() = %+v, want the zero state", got)
 	}
 }
+
+func TestUpdateCheckRunRoundFailingSince(t *testing.T) {
+	svc, _, _ := newUpdateCheckTestService(t, "0.11.2")
+
+	t1 := time.Date(2024, time.May, 17, 10, 30, 0, 0, time.UTC)
+	t2 := t1.Add(time.Hour)
+	t3 := t2.Add(time.Hour)
+
+	failing, _ := newUpdateCheckServer(t, http.StatusInternalServerError, nil)
+	svc.url = failing.URL
+
+	svc.now = func() time.Time { return t1 }
+	if err := svc.RunRound(context.Background()); err != nil {
+		t.Fatalf("RunRound: %v", err)
+	}
+
+	state := svc.State()
+	if state.FailingSince == nil {
+		t.Fatalf("FailingSince is nil, want %v", t1)
+	}
+	if !state.FailingSince.Equal(t1) {
+		t.Fatalf("FailingSince = %v, want %v", state.FailingSince, t1)
+	}
+
+	svc.now = func() time.Time { return t2 }
+	if err := svc.RunRound(context.Background()); err != nil {
+		t.Fatalf("RunRound: %v", err)
+	}
+
+	state = svc.State()
+	if state.FailingSince == nil {
+		t.Fatalf("FailingSince is nil, want %v", t1)
+	}
+	if !state.FailingSince.Equal(t1) {
+		t.Fatalf("FailingSince = %v, want %v", state.FailingSince, t1)
+	}
+
+	ok, _ := newUpdateCheckServer(t, http.StatusOK, []byte(`{"tag_name":"v0.11.2"}`))
+	svc.url = ok.URL
+
+	svc.now = func() time.Time { return t3 }
+	if err := svc.RunRound(context.Background()); err != nil {
+		t.Fatalf("RunRound: %v", err)
+	}
+
+	state = svc.State()
+	if state.FailingSince != nil {
+		t.Fatalf("FailingSince = %v, want nil", state.FailingSince)
+	}
+}

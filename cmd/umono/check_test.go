@@ -46,6 +46,12 @@ func newV010DB(t *testing.T) {
 		t.Fatalf("drop the migrations table: %v", err)
 	}
 
+	// The tables that the migrations after the baseline set up are dropped
+	// too: v0.10 did not have them.
+	if _, err := sqlDB.Exec("DROP TABLE applied_updates"); err != nil {
+		t.Fatalf("drop the applied_updates table: %v", err)
+	}
+
 	if _, err := sqlDB.Exec(
 		"INSERT INTO pages (name, slug, content, enabled) VALUES (?, ?, ?, ?)",
 		"Post", "post", "hello", 1,
