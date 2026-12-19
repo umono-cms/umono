@@ -9,20 +9,22 @@ import (
 )
 
 type settingsHandler struct {
-	settingsService *service.SettingsService
-	optionService   *service.OptionService
-	sitePageService *service.SitePageService
-	storageService  *service.StorageService
-	themeService    *service.ThemeService
+	settingsService      *service.SettingsService
+	optionService        *service.OptionService
+	sitePageService      *service.SitePageService
+	storageService       *service.StorageService
+	themeService         *service.ThemeService
+	adminAPITokenService *service.AdminAPITokenService
 }
 
-func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, sps *service.SitePageService, sts *service.StorageService, ts *service.ThemeService) *settingsHandler {
+func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, sps *service.SitePageService, sts *service.StorageService, ts *service.ThemeService, ats *service.AdminAPITokenService) *settingsHandler {
 	return &settingsHandler{
-		settingsService: ss,
-		optionService:   os,
-		sitePageService: sps,
-		storageService:  sts,
-		themeService:    ts,
+		settingsService:      ss,
+		optionService:        os,
+		sitePageService:      sps,
+		storageService:       sts,
+		themeService:         ts,
+		adminAPITokenService: ats,
 	}
 }
 
@@ -158,7 +160,7 @@ func isSettingsContentSwap(r *http.Request) bool {
 	}
 
 	switch r.Header.Get("HX-Target") {
-	case "settings-content", "settings-general-content", "settings-404-page-content", "settings-robots-txt-content", "settings-about-content", "settings-storage-content", "settings-themes-content", "settings-theme-pages-content", "settings-updates-content":
+	case "settings-content", "settings-general-content", "settings-404-page-content", "settings-robots-txt-content", "settings-about-content", "settings-storage-content", "settings-themes-content", "settings-theme-pages-content", "settings-updates-content", "settings-admin-api-content":
 		return true
 	default:
 		return false

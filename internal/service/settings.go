@@ -45,6 +45,11 @@ func (*SettingsService) MenuItems() []SettingsMenuItem {
 			Partial:  "settings-updates",
 		},
 		{
+			TitleKey: "settings.menu.admin_api",
+			Slug:     "admin-api",
+			Partial:  "settings-admin-api",
+		},
+		{
 			TitleKey: "settings.menu.about",
 			Slug:     "about",
 			Partial:  "settings-about",

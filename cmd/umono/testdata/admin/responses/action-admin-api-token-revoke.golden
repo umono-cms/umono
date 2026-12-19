@@ -1,0 +1,223 @@
+200 OK
+Content-Language: en
+Content-Type: text/html; charset=utf-8
+X-Powered-By: Umono
+
+<div id="settings-admin-api-content" class="flex-1 flex overflow-hidden h-full">
+  <div class="flex-1 flex flex-col min-h-0 overflow-y-auto">
+    <header class="px-6 py-4 border-b border-neutral-700/50 bg-neutral-800/20">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-semibold text-neutral-200">Admin API</h2>
+      </div>
+      <p class="text-sm text-neutral-500">Tokens let a monitor, a script or another tool read this site through the Admin API. A tool sends its token in the Authorization header.</p>
+    </header>
+
+    <div class="p-6 max-w-3xl space-y-6">
+      
+
+      <section class="overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40">
+        <div class="border-b border-neutral-800 px-5 py-4">
+          <h3 class="text-sm font-semibold text-neutral-200">New token</h3>
+          <p class="mt-1 text-xs text-neutral-500">Name the token after the tool that uses it, so you know which token to revoke.</p>
+        </div>
+        <form
+          id="admin-api-token-form"
+          class="space-y-6 p-6"
+          hx-post="/admin/settings/admin-api/tokens"
+          hx-target="#settings-admin-api-content"
+          hx-swap="outerHTML"
+          hx-disabled-elt="#admin-api-token-create-button"
+        >
+          <div class="space-y-2">
+            <label class="ml-1 text-sm font-medium text-neutral-300" for="admin-api-token-name">Name</label>
+            <input
+              id="admin-api-token-name"
+              name="name"
+              type="text"
+              value=""
+              placeholder="My token"
+              class="w-full rounded-xl border border-neutral-700 bg-neutral-900/50 px-4 py-3 text-sm text-neutral-200 outline-none transition-all duration-200 focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 placeholder:text-neutral-600"
+            >
+          </div>
+
+          <div class="space-y-3">
+            <label class="ml-1 text-sm font-medium text-neutral-300">Scopes</label>
+            
+            <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-neutral-800 bg-neutral-950/40 px-4 py-3">
+              <input
+                name="scopes"
+                type="checkbox"
+                value="updates:read"
+                checked
+                class="mt-0.5 h-4 w-4 rounded border-neutral-700 bg-neutral-900 text-purple-500 focus:ring-purple-500/20"
+              >
+              <span class="space-y-1">
+                <span class="block text-sm font-medium text-neutral-200"><code>updates:read</code></span>
+                <span class="block text-xs leading-5 text-neutral-500">Read the status of the updates.</span>
+              </span>
+            </label>
+            
+          </div>
+
+          <div class="space-y-2">
+            <label class="ml-1 text-sm font-medium text-neutral-300" for="admin-api-token-expiry">Expiry</label>
+            <select
+              id="admin-api-token-expiry"
+              name="expiry"
+              class="w-full bg-neutral-900/50 border border-neutral-700 text-neutral-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-purple-500/50 focus:ring-4 focus:ring-purple-500/10 transition-all duration-200"
+            >
+              
+              <option value="30d">30 days</option>
+              
+              <option value="90d">90 days</option>
+              
+              <option value="1y" selected>1 year</option>
+              
+              <option value="never">No expiry</option>
+              
+            </select>
+          </div>
+
+          
+
+          <div>
+            <button
+              id="admin-api-token-create-button"
+              type="submit"
+              class="relative flex items-center gap-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-medium px-4 py-2 rounded-xl transition-all duration-200 shadow-lg shadow-purple-900/20 active:scale-[0.98] cursor-pointer"
+            >
+              <span class="flex items-center gap-2 [.htmx-request_&]:invisible">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>Create token</span>
+              </span>
+              <span class="absolute inset-0 flex items-center justify-center invisible [.htmx-request_&]:visible text-white">
+                <span class="h-4 w-4">
+                  <svg
+  class="animate-spin text-current"
+  viewBox="0 0 24 24"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+>
+  <circle
+    cx="12"
+    cy="12"
+    r="10"
+    stroke="currentColor"
+    stroke-width="4"
+    class="opacity-25"
+  ></circle>
+
+  <path
+    fill="currentColor"
+    class="opacity-75"
+    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+  ></path>
+</svg>
+
+                </span>
+              </span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="overflow-hidden rounded-3xl border border-neutral-800 bg-neutral-900/40">
+        <div class="border-b border-neutral-800 px-5 py-4">
+          <h3 class="text-sm font-semibold text-neutral-200">Tokens</h3>
+          <p class="mt-1 text-xs text-neutral-500">Revoking a token takes effect at once. An expired token stays here until you revoke it.</p>
+        </div>
+        
+        <div class="divide-y divide-neutral-800">
+          
+          <div class="px-5 py-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="truncate text-sm font-medium text-neutral-200">Cron</p>
+                  
+                </div>
+                
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  
+                  <code class="rounded-lg border border-neutral-800 bg-neutral-950/60 px-2 py-0.5 text-[11px] text-neutral-300">updates:read</code>
+                  
+                </div>
+                
+              </div>
+              <button
+                type="button"
+                class="shrink-0 cursor-pointer text-xs font-medium text-red-400 transition-colors hover:text-red-300"
+                hx-delete="/admin/settings/admin-api/tokens/3"
+                hx-confirm="Revoke this token? Tools that use it lose access at once."
+                hx-target="#settings-admin-api-content"
+                hx-swap="outerHTML"
+              >
+                Revoke
+              </button>
+            </div>
+            <div class="mt-3 grid gap-4 md:grid-cols-3">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Created</p>
+                <p class="text-sm text-neutral-200">2026-01-05 06:07:08</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Last used</p>
+                <p class="text-sm text-neutral-200">Never</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Expires</p>
+                <p class="text-sm text-neutral-200">2100-01-05 06:07:08</p>
+              </div>
+            </div>
+          </div>
+          
+          <div class="px-5 py-4">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="truncate text-sm font-medium text-neutral-200">Uptime Kuma</p>
+                  
+                </div>
+                
+                <div class="mt-2 flex flex-wrap items-center gap-2">
+                  
+                  <code class="rounded-lg border border-neutral-800 bg-neutral-950/60 px-2 py-0.5 text-[11px] text-neutral-300">updates:read</code>
+                  
+                </div>
+                
+              </div>
+              <button
+                type="button"
+                class="shrink-0 cursor-pointer text-xs font-medium text-red-400 transition-colors hover:text-red-300"
+                hx-delete="/admin/settings/admin-api/tokens/1"
+                hx-confirm="Revoke this token? Tools that use it lose access at once."
+                hx-target="#settings-admin-api-content"
+                hx-swap="outerHTML"
+              >
+                Revoke
+              </button>
+            </div>
+            <div class="mt-3 grid gap-4 md:grid-cols-3">
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Created</p>
+                <p class="text-sm text-neutral-200">2026-01-02 03:04:05</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Last used</p>
+                <p class="text-sm text-neutral-200">2026-01-03 04:05:06</p>
+              </div>
+              <div class="space-y-1">
+                <p class="text-xs font-semibold uppercase tracking-wide text-neutral-500">Expires</p>
+                <p class="text-sm text-neutral-200">Never</p>
+              </div>
+            </div>
+          </div>
+          
+        </div>
+        
+      </section>
+    </div>
+  </div>
+</div>

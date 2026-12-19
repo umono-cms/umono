@@ -6,5 +6,18 @@
       </div>
     </header>
     {{ template "partials/settings-updates-form" . }}
+    <div class="px-6 pb-6 max-w-xl">
+      <div class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3">
+        <p class="text-sm font-medium text-neutral-200">{{ t .I18n "settings.updates.admin_api_title" }}</p>
+        <p class="mt-1 text-xs leading-5 text-neutral-400">{{ t .I18n "settings.updates.admin_api_description" }}</p>
+        <a
+          href="/admin/settings/admin-api"
+          class="mt-2 inline-flex items-center gap-1 text-sm font-medium text-purple-300 hover:text-purple-200"
+          hx-get="/admin/settings/admin-api"
+          hx-target="#settings-content"
+          hx-push-url="/admin/settings/admin-api"
+        >{{ t .I18n "settings.updates.admin_api_link" }}</a>
+      </div>
+    </div>
   </div>
 </div>

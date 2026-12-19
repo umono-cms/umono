@@ -45,6 +45,7 @@ func TestTurkishHasNoMissingTexts(t *testing.T) {
 		"/admin/settings/storage",
 		"/admin/settings/storage/new",
 		"/admin/settings/updates",
+		"/admin/settings/admin-api",
 		"/admin/settings/about",
 		"/admin/system/jobs",
 		"/admin/system/errors",

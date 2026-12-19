@@ -52,6 +52,10 @@ func newV010DB(t *testing.T) {
 		t.Fatalf("drop the applied_updates table: %v", err)
 	}
 
+	if _, err := sqlDB.Exec("DROP TABLE admin_api_tokens"); err != nil {
+		t.Fatalf("drop the admin_api_tokens table: %v", err)
+	}
+
 	if _, err := sqlDB.Exec(
 		"INSERT INTO pages (name, slug, content, enabled) VALUES (?, ?, ?, ?)",
 		"Post", "post", "hello", 1,
