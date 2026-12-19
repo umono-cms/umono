@@ -410,6 +410,58 @@ func (s *UpdateCheckService) State() UpdateCheckState {
 	return state
 }
 
+// RecordRolledBack records in the stored state that an update was rolled
+// back: the state holds the update as blocked at the rollback stage, with
+// the version, the reason and the detail of the record.
+//
+// It reads the record of the rollback from .update-rolled-back in the
+// project directory. It does nothing when there is no record, so that a
+// start without a rolled back update does not change the stored state.
+//
+// It is called by a start of Umono that rolled back the update that waited
+// for it, so that the interface shows the rollback without waiting for the
+// next round of the update checks.
+//
+// It keeps the stored state when it holds a blocked update of a newer
+// release than the record: a newer release was tried after the rollback,
+// and its blocked update is the one to show.
+func (s *UpdateCheckService) RecordRolledBack() error {
+	record, version, err := readRolledBack(s.projectDir)
+	if err != nil {
+		return err
+	}
+	if record == nil {
+		return nil
+	}
+
+	state := s.State()
+
+	if state.Blocked != nil {
+		blocked, ok := ParseReleaseVersion(state.Blocked.Version)
+		if ok && version.less(blocked) {
+			return nil
+		}
+	}
+
+	state.Blocked = &UpdateBlocked{
+		Version: record.Version,
+		Stage:   UpdateStageRollback,
+		Reason:  record.Reason,
+		Detail:  record.Detail,
+	}
+
+	data, err := json.Marshal(state)
+	if err != nil {
+		return fmt.Errorf("marshal the state of the update checks: %w", err)
+	}
+
+	if err := s.repo.SaveOption(UpdateCheckStateOptionKey, string(data)); err != nil {
+		return fmt.Errorf("save the state of the update checks: %w", err)
+	}
+
+	return nil
+}
+
 // RunRound asks for the latest release once and stores the round. A failed
 // round is stored and logged, it is not returned: RunRound returns an error
 // only when the version of the binary is not a release version or the state
