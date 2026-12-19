@@ -44,6 +44,26 @@ jobs:
           TARGET: ${{ github.base_ref || github.ref_name }}
         run: go run ./internal/release/migrationcheck branch "$TARGET"
 
+  # A site upgraded from a published release must end up as the site that
+  # this commit sets up from nothing. The test builds this commit, downloads
+  # the linux x86_64 archives of the published releases, checks them against
+  # migrationresult/releases.sha256, runs both paths as processes and
+  # compares the directories. It runs on every PR with no path filter: the
+  # result depends on the whole binary. The token lists the releases.
+  migration-results:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+      - name: Compare an upgraded site with a site set up from nothing
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: go test -tags migrationresult ./migrationresult/
+
   e2e:
     runs-on: ubuntu-latest
     steps:
