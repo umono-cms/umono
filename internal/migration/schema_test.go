@@ -30,6 +30,7 @@ var umonoModels = []any{
 	&models.Secret{},
 	&models.Job{},
 	&models.AppliedUpdate{},
+	&models.AdminAPIToken{},
 }
 
 // schemaOf returns the schema of the database without the migrations table,
