@@ -231,6 +231,9 @@ func copyFile(src, dst string) error {
 	}
 
 	_, copyErr := io.Copy(destFile, sourceFile)
+	if copyErr == nil {
+		copyErr = destFile.Sync()
+	}
 	closeErr := destFile.Close()
 
 	if copyErr != nil {
