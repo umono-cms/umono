@@ -21,17 +21,55 @@ const createTable = "CREATE TABLE IF NOT EXISTS migrations (name TEXT NOT NULL P
 // that the binary does not know, or that skips a migration, and then runs
 // nothing.
 func Run(ctx context.Context, db *sql.DB) error {
-	if err := adopt(ctx, db); err != nil {
+	return RunBackedUp(ctx, db, nil)
+}
+
+// RunBackedUp is Run, but it calls backup once, right before the first
+// change that a pending migration makes to the database: before adopt
+// records the baseline of a database of v0.10, or before the first pending
+// migration is applied. backup is not called when no migration is pending or
+// when the database is refused. When backup returns an error, no migration
+// is applied and RunBackedUp returns the error, wrapped with "back up the
+// database: %w".
+func RunBackedUp(ctx context.Context, db *sql.DB, backup func(ctx context.Context) error) error {
+	before := backupOnce(ctx, backup)
+
+	if err := adopt(ctx, db, before); err != nil {
 		return err
 	}
 
-	return run(ctx, db, registered)
+	return run(ctx, db, registered, before)
+}
+
+// backupOnce returns a function that calls backup at most once, and returns
+// the error of the first call again on the later calls. It returns a function
+// that does nothing when backup is nil.
+func backupOnce(ctx context.Context, backup func(ctx context.Context) error) func() error {
+	if backup == nil {
+		return func() error { return nil }
+	}
+
+	called := false
+	var err error
+
+	return func() error {
+		if !called {
+			called = true
+			err = backup(ctx)
+			if err != nil {
+				err = fmt.Errorf("back up the database: %w", err)
+			}
+		}
+
+		return err
+	}
 }
 
 // run applies the pending migrations of list to db. It stops with an error
 // before it changes anything when the record of the database does not fit the
-// migrations of the binary.
-func run(ctx context.Context, db *sql.DB, list []migration) error {
+// migrations of the binary. before is called right before the first pending
+// migration is applied; it is never called when no migration is pending.
+func run(ctx context.Context, db *sql.DB, list []migration, before func() error) error {
 	slots, err := order(list)
 	if err != nil {
 		return err
@@ -140,6 +178,10 @@ func run(ctx context.Context, db *sql.DB, list []migration) error {
 				recordOnly = true
 				break
 			}
+		}
+
+		if err := before(); err != nil {
+			return err
 		}
 
 		if err := apply(ctx, db, last, recordOnly); err != nil {

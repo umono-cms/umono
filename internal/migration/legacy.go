@@ -44,8 +44,10 @@ var v010Tables = []struct {
 // with the tables and the columns of v0.10 gets the baseline in its record,
 // without running it: its tables are there already and its data stays where
 // it is. Any other database is from a version before v0.10, and adopt refuses
-// it without changing it. A database with a record is left as it is.
-func adopt(ctx context.Context, db *sql.DB) error {
+// it without changing it. A database with a record is left as it is. before is
+// called right before the baseline is recorded, and is never called for a
+// database that adopt does not change.
+func adopt(ctx context.Context, db *sql.DB, before func() error) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -78,6 +80,10 @@ func adopt(ctx context.Context, db *sql.DB) error {
 	}
 	if missing != "" {
 		return &RefusedError{Reason: ReasonOlderThanV010, Message: fmt.Sprintf("the database is from a version of Umono before v0.10 (%s): upgrade the site to the last patch of v0.10 first, see %s", missing, beforeV010URL)}
+	}
+
+	if err := before(); err != nil {
+		return err
 	}
 
 	if _, err := tx.ExecContext(ctx, createTable); err != nil {
