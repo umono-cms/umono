@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: go.mod
+      # The release builds go.mod and go.sum as they are in the tag and
+      # does not run go mod tidy. -diff fails if tidy would change them.
+      - run: go mod tidy -diff
       - run: go test ./...
 
   # A published migration is not removed and does not change, and a new one
