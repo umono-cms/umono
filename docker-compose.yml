@@ -1,0 +1,42 @@
+# Umono with Docker, for those who do not want to install the CLI on their
+# machine. The recommended way to install Umono is the CLI, and there is no
+# official image: the docs of Umono explain why.
+#
+# Put this file and the Dockerfile of the same release in an empty directory
+# and run in it:
+#
+#   docker compose build
+#   docker compose run --rm cli create     # asks the username, password, port
+#   docker compose up -d
+#
+# The port that create asks must be UMONO_PORT, which is 8999 unless it is
+# set. The project is always created in ./site, which belongs to the owner of
+# this directory. Umono runs from there, its updates do not touch the image.
+# Other commands of the CLI run in the project:
+#
+#   docker compose run --rm cli upgrade && docker compose restart umono
+#   docker compose run --rm cli theme install <file in ./site>
+
+x-umono-image: &umono-image
+  build: .
+  image: umono-docker
+  init: true
+  volumes:
+    - .:/umono
+
+services:
+  # Umono itself: the binary in the project, without `umono up`, whose .PID
+  # file has no use here. Docker restarts it.
+  umono:
+    <<: *umono-image
+    command: serve
+    restart: unless-stopped
+    ports:
+      - "${UMONO_PORT:-8999}:${UMONO_PORT:-8999}"
+
+  # The CLI. It starts only with `docker compose run`.
+  cli:
+    <<: *umono-image
+    profiles: [cli]
+    stdin_open: true
+    tty: true
