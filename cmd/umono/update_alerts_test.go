@@ -296,3 +296,54 @@ func TestUpdateAlertsAppliedNotice(t *testing.T) {
 		t.Errorf("dismiss the notice without a version: got status %d, want %d", status, http.StatusBadRequest)
 	}
 }
+
+// TestUpdateAlertsInTheHTMXAnswerOfEverySection: the icons of the sections
+// load a section into the body with htmx and no HX-Target. Every such answer
+// carries the alert of a stuck update.
+func TestUpdateAlertsInTheHTMXAnswerOfEverySection(t *testing.T) {
+	app, db := newAdminAPIUpdatesApp(t, "0.11.2")
+	cookie := loginCookie(t, app)
+
+	saveAdminAPIUpdateState(t, db, service.UpdateCheckState{Available: "0.11.3", Blocked: &service.UpdateBlocked{Version: "0.11.3", Stage: service.UpdateStageCheck, Reason: "theme", Detail: "folio: a rule"}})
+
+	for _, path := range []string{"/admin", "/admin/media", "/admin/context", "/admin/system", "/admin/settings"} {
+		t.Run(path, func(t *testing.T) {
+			requested := path
+
+			var status int
+			var body string
+
+			for i := 0; i < 5; i++ {
+				req := httptest.NewRequest(http.MethodGet, requested, nil)
+				req.Header.Set("Cookie", cookie)
+				req.Header.Set("HX-Request", "true")
+
+				res := serve(t, app, req)
+				status = res.StatusCode
+				location := res.Header.Get("Location")
+				body = readBody(t, res)
+
+				switch status {
+				case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+					if location == "" {
+						t.Fatalf("%s: got status %d and no Location", requested, status)
+					}
+					requested = location
+					continue
+				}
+
+				if status != http.StatusOK {
+					t.Fatalf("%s: got status %d, want %d", requested, status, http.StatusOK)
+				}
+
+				if !strings.Contains(body, `id="update-alert-blocked"`) {
+					t.Errorf("%s: the answer has no alert of the stuck update", requested)
+				}
+
+				return
+			}
+
+			t.Fatalf("%s: too many redirects", requested)
+		})
+	}
+}
