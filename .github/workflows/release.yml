@@ -133,12 +133,22 @@ jobs:
       - name: Generate style.css
         run: ./bin/tailwindcss -i assets/input.css -o public/css/style.css --minify
 
+      # GoReleaser is downloaded outside the repository, so the checkout stays
+      # clean. A hash that does not match opens no release.
+      - name: Install GoReleaser
+        env:
+          GORELEASER_VERSION: v2.20.6
+          # checksums.txt of the GoReleaser release.
+          GORELEASER_SHA256: 73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
+        run: |
+          mkdir -p "$RUNNER_TEMP/goreleaser"
+          cd "$RUNNER_TEMP/goreleaser"
+          curl -fsSL "https://github.com/goreleaser/goreleaser/releases/download/$GORELEASER_VERSION/goreleaser_Linux_x86_64.tar.gz" -o goreleaser_Linux_x86_64.tar.gz
+          echo "$GORELEASER_SHA256  goreleaser_Linux_x86_64.tar.gz" | sha256sum --check --strict -
+          tar -xzf goreleaser_Linux_x86_64.tar.gz goreleaser
+
       - name: Build the archives with GoReleaser
-        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6.4.0
-        with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean --skip=publish
+        run: '"$RUNNER_TEMP/goreleaser/goreleaser" release --clean --skip=publish'
         env:
           # Read access only. GoReleaser reads the commits for the release notes.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
