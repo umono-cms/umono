@@ -1,8 +1,8 @@
 version: 2
 
-before:
-  hooks:
-    - go mod tidy
+# No before hook runs go mod tidy: the release builds go.mod and go.sum as
+# they are in the tag, so a rebuild of the tag produces the same binaries.
+# test.yml checks that the module is tidy.
 
 builds:
   - id: umono
