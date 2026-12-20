@@ -93,6 +93,10 @@ type UpdateStatus struct {
 	// History are the updates that were applied and confirmed, the newest
 	// first. It is never nil.
 	History []UpdateHistoryEntry
+	// AppliedNotice is the latest applied update while the admin has not
+	// dismissed its notice, nil otherwise. The admin interface shows it
+	// until it is dismissed.
+	AppliedNotice *UpdateHistoryEntry
 }
 
 // UpdateStatusService reads the status of the updates of the site from one
@@ -182,6 +186,11 @@ func (s *UpdateStatusService) Status() (UpdateStatus, error) {
 		})
 	}
 
+	if len(status.History) > 0 && status.History[0].Version != s.options.GetDismissedUpdateNotice() {
+		latest := status.History[0]
+		status.AppliedNotice = &latest
+	}
+
 	since := state.LastSuccessAt
 	if since == nil {
 		since = state.FailingSince
@@ -221,6 +230,16 @@ func (s *UpdateStatusService) Status() (UpdateStatus, error) {
 func (s *UpdateStatusService) RecordApplied(version string) error {
 	if err := s.history.Add(strings.TrimPrefix(version, "v"), s.now().UTC()); err != nil {
 		return fmt.Errorf("record the applied update %s: %w", version, err)
+	}
+
+	return nil
+}
+
+// DismissAppliedNotice records that the admin dismissed the notice of the
+// applied update of the given version. The update stays in the history.
+func (s *UpdateStatusService) DismissAppliedNotice(version string) error {
+	if err := s.options.SaveDismissedUpdateNotice(strings.TrimPrefix(version, "v")); err != nil {
+		return fmt.Errorf("dismiss the notice of the update %s: %w", version, err)
 	}
 
 	return nil
