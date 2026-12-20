@@ -26,6 +26,10 @@ func NewAdminHandler(sps *service.SitePageService, cs *service.ComponentService,
 	}
 }
 
+// Index sends a full page request to the editor of the first site page, or
+// to a new site page when there is none. An htmx request gets that editor as
+// a whole page in layouts/admin, like the other parts of the admin
+// interface, so it carries the alerts about the updates.
 func (h *adminHandler) Index(w http.ResponseWriter, r *http.Request) error {
 	sitePages, _ := h.sitePageService.GetPage(0)
 	translator := translatorOf(r)
@@ -51,7 +55,7 @@ func (h *adminHandler) Index(w http.ResponseWriter, r *http.Request) error {
 		"SitePageEditor": h.buildSitePageEditor(r.Context(), sitePage, translator),
 		"SitePageUl":     sitePageList(h.sitePageService, 0, sitePage.ID),
 		"ComponentUl":    componentList(h.componentService, 0, 0),
-	})
+	}, "layouts/admin")
 }
 
 func (h *adminHandler) RenderAdminSitePage(w http.ResponseWriter, r *http.Request) error {
