@@ -14,6 +14,7 @@ import (
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/repository"
 	"github.com/umono-cms/umono/internal/service"
+	"github.com/umono-cms/umono/internal/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -395,4 +396,90 @@ func TestAdminAPIUpdatesAnswer(t *testing.T) {
 			checkAdminAPIUpdates(t, app, token, tc.want)
 		})
 	}
+}
+
+// TestAdminAPIUpdatesLastCheck checks that the answer of the Admin API tells
+// the admin the kind of the failure of the last round of the update checks.
+func TestAdminAPIUpdatesLastCheck(t *testing.T) {
+	at := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
+
+	for _, tc := range []struct {
+		name  string
+		round service.UpdateCheckRound
+		want  string
+	}{
+		{
+			name:  "ok",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: true},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:  "unreachable",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckUnreachable, Status: 500, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"unreachable"},"history":[]}`,
+		},
+		{
+			name:  "http_error",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckHTTPError, Status: 403, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"http_error","status":403},"history":[]}`,
+		},
+		{
+			name:  "too_large",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckTooLarge, Status: 500, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"too_large"},"history":[]}`,
+		},
+		{
+			name:  "invalid_response",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckInvalidResponse, Status: 500, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"invalid_response"},"history":[]}`,
+		},
+		{
+			name:  "checksum_mismatch",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckChecksumMismatch, Status: 500, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"checksum_mismatch"},"history":[]}`,
+		},
+		{
+			name:  "local_error",
+			round: service.UpdateCheckRound{At: at, Host: "api.github.com", OK: false, Error: service.UpdateCheckLocalError, Status: 500, Message: "the error itself"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"local_error"},"history":[]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, db := newAdminAPIUpdatesApp(t, "0.11.2")
+			token, _ := createAdminAPIToken(t, db)
+
+			round := tc.round
+			saveAdminAPIUpdateState(t, db, service.UpdateCheckState{LastCheck: &round})
+
+			checkAdminAPIUpdates(t, app, token, tc.want)
+		})
+	}
+}
+
+// TestAdminAPIUpdatesOfADevelopmentBuild checks that the answer of the Admin
+// API reports that a development build does not check for updates.
+func TestAdminAPIUpdatesOfADevelopmentBuild(t *testing.T) {
+	app, db := newAdminAPIUpdatesApp(t, "dev")
+	token, _ := createAdminAPIToken(t, db)
+
+	saveAdminAPIUpdateState(t, db, service.UpdateCheckState{Available: "0.12.0"})
+
+	checkAdminAPIUpdates(t, app, token, `{"attention":false,"reasons":[],"checks_enabled":false,"installed":"dev","available":"0.12.0","minor_supported":true,"history":[]}`)
+}
+
+// TestAdminAPIUpdatesInTheThemeDevMode checks that the answer of the Admin
+// API reports that the theme dev mode does not check for updates.
+func TestAdminAPIUpdatesInTheThemeDevMode(t *testing.T) {
+	app, _, _ := newUpdateCheckApp(t, "0.11.2", t.TempDir())
+
+	db, err := gorm.Open(sqlite.Open("umono.db"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+
+	token, _ := createAdminAPIToken(t, db)
+
+	saveAdminAPIUpdateState(t, db, service.UpdateCheckState{Available: "0.12.0"})
+
+	checkAdminAPIUpdates(t, app, token, `{"attention":false,"reasons":[],"checks_enabled":false,"installed":"0.11.2","available":"0.12.0","minor_supported":false,"history":[]}`)
 }
