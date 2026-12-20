@@ -376,6 +376,166 @@ func TestAdminAPITokenStatus(t *testing.T) {
 	}
 }
 
+// TestAdminAPITokenAuthenticate expects that a token is recognized and that
+// its use is recorded as its last use.
+func TestAdminAPITokenAuthenticate(t *testing.T) {
+	svc, db := newAdminAPITokenTestService(t)
+
+	token, row, err := svc.Create(AdminAPITokenInput{
+		Name:   "Monitor",
+		Scopes: []string{AdminAPIScopeUpdatesRead},
+		Expiry: AdminAPITokenExpiry1Year,
+	})
+	if err != nil {
+		t.Fatalf("create token: %v", err)
+	}
+
+	authenticated, err := svc.Authenticate(token)
+	if err != nil {
+		t.Fatalf("authenticate the token: %v", err)
+	}
+	if authenticated.ID != row.ID {
+		t.Fatalf("expected the token %d, got %d", row.ID, authenticated.ID)
+	}
+	if authenticated.LastUsedAt == nil {
+		t.Fatal("expected the last used time to be set, got nil")
+	}
+	if !authenticated.LastUsedAt.Equal(adminAPITokenTestNow) {
+		t.Fatalf("expected the last used time to be %v, got %v", adminAPITokenTestNow, authenticated.LastUsedAt)
+	}
+
+	var stored models.AdminAPIToken
+	if err := db.First(&stored, row.ID).Error; err != nil {
+		t.Fatalf("read the token back: %v", err)
+	}
+	if stored.LastUsedAt == nil {
+		t.Fatal("expected the stored last used time to be set, got nil")
+	}
+	if !stored.LastUsedAt.Equal(adminAPITokenTestNow) {
+		t.Fatalf("expected the stored last used time to be %v, got %v", adminAPITokenTestNow, stored.LastUsedAt)
+	}
+}
+
+// TestAdminAPITokenAuthenticateRefuses expects that a token that is unknown,
+// revoked or expired is refused and that its last use is not recorded.
+func TestAdminAPITokenAuthenticateRefuses(t *testing.T) {
+	cases := []struct {
+		name  string
+		prep  func(t *testing.T, svc *AdminAPITokenService, db *gorm.DB, row models.AdminAPIToken)
+		other bool
+	}{
+		{
+			name:  "unknown",
+			other: true,
+		},
+		{
+			name: "revoked",
+			prep: func(t *testing.T, svc *AdminAPITokenService, db *gorm.DB, row models.AdminAPIToken) {
+				_ = db
+				if err := svc.Revoke(row.ID); err != nil {
+					t.Fatalf("revoke the token: %v", err)
+				}
+			},
+		},
+		{
+			name: "expired",
+			prep: func(t *testing.T, svc *AdminAPITokenService, db *gorm.DB, row models.AdminAPIToken) {
+				_ = svc
+				expiresAt := adminAPITokenTestNow.Add(-time.Second)
+				if err := db.Model(&models.AdminAPIToken{}).Where("id = ?", row.ID).Update("expires_at", expiresAt).Error; err != nil {
+					t.Fatalf("expire the token: %v", err)
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, db := newAdminAPITokenTestService(t)
+
+			token, row, err := svc.Create(AdminAPITokenInput{
+				Name:   "Monitor",
+				Scopes: []string{AdminAPIScopeUpdatesRead},
+				Expiry: AdminAPITokenExpiry1Year,
+			})
+			if err != nil {
+				t.Fatalf("create token: %v", err)
+			}
+
+			if tc.prep != nil {
+				tc.prep(t, svc, db, row)
+			}
+
+			given := token
+			if tc.other {
+				given = AdminAPITokenPrefix + strings.Repeat("0", 64)
+			}
+
+			if _, err := svc.Authenticate(given); !errors.Is(err, ErrAdminAPITokenInvalid) {
+				t.Fatalf("expected the error %v, got %v", ErrAdminAPITokenInvalid, err)
+			}
+
+			var stored models.AdminAPIToken
+			if err := db.First(&stored, row.ID).Error; err != nil {
+				if !errors.Is(err, gorm.ErrRecordNotFound) {
+					t.Fatalf("read the token back: %v", err)
+				}
+				return
+			}
+			if stored.LastUsedAt != nil {
+				t.Fatalf("expected the last used time to stay nil, got %v", stored.LastUsedAt)
+			}
+		})
+	}
+}
+
+// TestAdminAPITokenHasScope expects the scopes of a token to be reported one
+// by one.
+func TestAdminAPITokenHasScope(t *testing.T) {
+	cases := []struct {
+		name   string
+		scopes string
+		has    []string
+		notHas []string
+	}{
+		{
+			name:   "one scope",
+			scopes: "updates:read",
+			has:    []string{"updates:read"},
+			notHas: []string{"pages:read"},
+		},
+		{
+			name:   "two scopes",
+			scopes: "pages:read updates:read",
+			has:    []string{"pages:read", "updates:read"},
+			notHas: nil,
+		},
+		{
+			name:   "no scope",
+			scopes: "",
+			has:    nil,
+			notHas: []string{"updates:read", "pages:read"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			token := models.AdminAPIToken{Scopes: tc.scopes}
+
+			for _, scope := range tc.has {
+				if !AdminAPITokenHasScope(token, scope) {
+					t.Fatalf("expected the token %q to have the scope %q", tc.scopes, scope)
+				}
+			}
+			for _, scope := range tc.notHas {
+				if AdminAPITokenHasScope(token, scope) {
+					t.Fatalf("expected the token %q not to have the scope %q", tc.scopes, scope)
+				}
+			}
+		})
+	}
+}
+
 // timePtr returns a pointer to the given time.
 func timePtr(t time.Time) *time.Time {
 	return &t
