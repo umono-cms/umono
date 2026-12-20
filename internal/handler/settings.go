@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"path"
+	"strings"
 
 	"github.com/umono-cms/umono/internal/service"
 	"github.com/umono-cms/umono/internal/view"
@@ -15,9 +16,10 @@ type settingsHandler struct {
 	storageService       *service.StorageService
 	themeService         *service.ThemeService
 	adminAPITokenService *service.AdminAPITokenService
+	updateStatusService  *service.UpdateStatusService
 }
 
-func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, sps *service.SitePageService, sts *service.StorageService, ts *service.ThemeService, ats *service.AdminAPITokenService) *settingsHandler {
+func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, sps *service.SitePageService, sts *service.StorageService, ts *service.ThemeService, ats *service.AdminAPITokenService, uss *service.UpdateStatusService) *settingsHandler {
 	return &settingsHandler{
 		settingsService:      ss,
 		optionService:        os,
@@ -25,6 +27,7 @@ func NewSettingsHandler(ss *service.SettingsService, os *service.OptionService, 
 		storageService:       sts,
 		themeService:         ts,
 		adminAPITokenService: ats,
+		updateStatusService:  uss,
 	}
 }
 
@@ -115,11 +118,30 @@ func (h *settingsHandler) RenderUpdates(w http.ResponseWriter, r *http.Request) 
 		layouts = []string{}
 	}
 
+	status, err := h.updateStatusService.Status()
+	if err != nil {
+		return err
+	}
+
 	return render(w, r, partial, map[string]any{
 		"SettingsUl": h.settingsUl(r, path.Base(r.URL.Path)),
 		"Updates":    h.optionService.GetUpdateSettings(),
 		"Intervals":  service.UpdateCheckIntervalsHours,
+		"Status":     newUpdatesPageData(status),
 	}, layouts...)
+}
+
+// DismissUpdateNotice dismisses the notice of the applied update of the
+// version of the form and answers with nothing, so htmx removes the notice.
+func (h *settingsHandler) DismissUpdateNotice(w http.ResponseWriter, r *http.Request) error {
+	version := strings.TrimSpace(r.FormValue("version"))
+	if version == "" {
+		return errBadRequest
+	}
+	if err := h.updateStatusService.DismissAppliedNotice(version); err != nil {
+		return err
+	}
+	return sendText(w, http.StatusOK, "")
 }
 
 func (h *settingsHandler) RenderAbout(w http.ResponseWriter, r *http.Request) error {

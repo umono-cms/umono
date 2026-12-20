@@ -26,6 +26,7 @@ const (
 	UpdateCheckIntervalHoursOptionKey       = "update_check_interval_hours"
 	AutoApplyPatchesOptionKey               = "auto_apply_patches"
 	AutoApplyMinorsOptionKey                = "auto_apply_minors"
+	UpdateNoticeDismissedOptionKey          = "update_notice_dismissed"
 	DefaultUpdateCheckIntervalHours         = 12
 )
 
@@ -235,6 +236,18 @@ func (s *OptionService) SaveUpdateSettings(settings UpdateSettings) error {
 	}
 
 	return nil
+}
+
+// GetDismissedUpdateNotice returns the version of the applied update whose
+// notice the admin dismissed, as 0.11.3, or "" when none was dismissed.
+func (s *OptionService) GetDismissedUpdateNotice() string {
+	return s.repo.GetOptionByKey(UpdateNoticeDismissedOptionKey).Value
+}
+
+// SaveDismissedUpdateNotice records that the admin dismissed the notice of
+// the applied update of the given version.
+func (s *OptionService) SaveDismissedUpdateNotice(version string) error {
+	return s.repo.SaveOption(UpdateNoticeDismissedOptionKey, version)
 }
 
 func validUpdateCheckIntervalHours(hours int) bool {

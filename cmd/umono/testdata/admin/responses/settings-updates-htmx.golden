@@ -10,6 +10,10 @@ X-Powered-By: Umono
         <h2 class="text-lg font-semibold text-neutral-200">Updates</h2>
       </div>
     </header>
+    <div id="updates-development-build" class="mx-6 mt-6 max-w-xl rounded-2xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+      <p class="font-medium">This is a development build</p>
+      <p class="mt-1 text-xs leading-5 text-sky-100/80">A development build does not check for updates: it sends no request to GitHub and downloads and applies nothing. The settings can be saved, but they have no effect.</p>
+    </div>
     <form
   id="settings-updates-form"
   class="p-6 max-w-xl space-y-6"
@@ -136,6 +140,33 @@ X-Powered-By: Umono
     </button>
   </div>
 </form>
+
+    <div id="settings-updates-status" class="px-6 pb-6 max-w-xl space-y-6">
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">Status of the updates</h3>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-sm">
+      <dt class="text-neutral-500">State</dt>
+      <dd id="updates-state" class="text-neutral-200">Not checking for updates
+      </dd>
+
+      <dt class="text-neutral-500">Installed version</dt>
+      <dd id="updates-installed" class="text-neutral-200"><code>dev</code></dd>
+
+      <dt class="text-neutral-500">Latest release found</dt>
+      <dd id="updates-available" class="text-neutral-200">None found yet</dd>
+
+      <dt class="text-neutral-500">Last check</dt>
+      <dd id="updates-last-check" class="text-neutral-200">No check yet
+      </dd>
+    </dl>
+  </section>
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">Applied updates</h3>
+    <p id="updates-history" class="text-sm text-neutral-500">No update has been applied yet.</p>
+  </section>
+</div>
 
     <div class="px-6 pb-6 max-w-xl">
       <div class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3">

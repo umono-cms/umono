@@ -484,3 +484,54 @@ func TestUpdateStatusHistory(t *testing.T) {
 		t.Errorf("History[1].At = %v, want %v", got.History[1].At, t1)
 	}
 }
+
+// TestUpdateStatusAppliedNotice: the status holds the notice of the latest
+// applied update until the admin dismisses it, and the history of the applied
+// updates stays.
+func TestUpdateStatusAppliedNotice(t *testing.T) {
+	status, _, _ := newUpdateStatusTestService(t, "0.11.3", false)
+
+	got := mustStatus(t, status)
+	if got.AppliedNotice != nil {
+		t.Fatalf("AppliedNotice = %+v, want nil", got.AppliedNotice)
+	}
+
+	if err := status.RecordApplied("v0.11.2"); err != nil {
+		t.Fatalf("RecordApplied: %v", err)
+	}
+	if err := status.RecordApplied("v0.11.3"); err != nil {
+		t.Fatalf("RecordApplied: %v", err)
+	}
+
+	got = mustStatus(t, status)
+	if got.AppliedNotice == nil {
+		t.Fatal("AppliedNotice is nil, want the notice of the applied update")
+	}
+	if got.AppliedNotice.Version != "0.11.3" {
+		t.Errorf("AppliedNotice.Version = %q, want %q", got.AppliedNotice.Version, "0.11.3")
+	}
+
+	if err := status.DismissAppliedNotice("v0.11.3"); err != nil {
+		t.Fatalf("DismissAppliedNotice: %v", err)
+	}
+
+	got = mustStatus(t, status)
+	if got.AppliedNotice != nil {
+		t.Fatalf("AppliedNotice = %+v, want nil", got.AppliedNotice)
+	}
+	if len(got.History) != 2 {
+		t.Fatalf("History = %v, want two entries", got.History)
+	}
+
+	if err := status.RecordApplied("0.11.4"); err != nil {
+		t.Fatalf("RecordApplied: %v", err)
+	}
+
+	got = mustStatus(t, status)
+	if got.AppliedNotice == nil {
+		t.Fatal("AppliedNotice is nil, want the notice of the applied update")
+	}
+	if got.AppliedNotice.Version != "0.11.4" {
+		t.Errorf("AppliedNotice.Version = %q, want %q", got.AppliedNotice.Version, "0.11.4")
+	}
+}

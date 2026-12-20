@@ -5,7 +5,19 @@
         <h2 class="text-lg font-semibold text-neutral-200">{{ t .I18n "settings.updates.title" }}</h2>
       </div>
     </header>
+    {{- if .Status.DevelopmentBuild }}
+    <div id="updates-development-build" class="mx-6 mt-6 max-w-xl rounded-2xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+      <p class="font-medium">{{ t .I18n "settings.updates.development_build" }}</p>
+      <p class="mt-1 text-xs leading-5 text-sky-100/80">{{ t .I18n "settings.updates.development_build_description" }}</p>
+    </div>
+    {{- else if .Status.DevMode }}
+    <div id="updates-dev-mode" class="mx-6 mt-6 max-w-xl rounded-2xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+      <p class="font-medium">{{ t .I18n "settings.updates.dev_mode" }}</p>
+      <p class="mt-1 text-xs leading-5 text-sky-100/80">{{ t .I18n "settings.updates.dev_mode_description" }}</p>
+    </div>
+    {{- end }}
     {{ template "partials/settings-updates-form" . }}
+    {{ template "partials/settings-updates-status" . }}
     <div class="px-6 pb-6 max-w-xl">
       <div class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3">
         <p class="text-sm font-medium text-neutral-200">{{ t .I18n "settings.updates.admin_api_title" }}</p>

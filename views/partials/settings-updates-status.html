@@ -1,0 +1,69 @@
+<div id="settings-updates-status" class="px-6 pb-6 max-w-xl space-y-6">
+  {{- with .Status.RestartPending }}
+  <div id="updates-restart-pending" class="rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+    <p class="font-medium">{{ t $.I18n "settings.updates.restart_pending_title" }}{{ with .Version }} <code>v{{ . }}</code>{{ end }}</p>
+    <p class="mt-1 text-xs leading-5 text-amber-100/80">{{ t $.I18n "settings.updates.restart_pending" }} <code>v{{ $.Status.Installed }}</code></p>
+    <p class="mt-1 text-xs leading-5 text-amber-100/80">{{ t $.I18n "settings.updates.restart_pending_hint" }} <code>umono restart</code></p>
+  </div>
+  {{- end }}
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">{{ t .I18n "settings.updates.status_title" }}</h3>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-sm">
+      <dt class="text-neutral-500">{{ t .I18n "settings.updates.state" }}</dt>
+      <dd id="updates-state" class="text-neutral-200">
+        {{- if .Status.StateKeys }}
+        <ul class="space-y-0.5">
+          {{- range .Status.StateKeys }}
+          <li>{{ t $.I18n . }}</li>
+          {{- end }}
+        </ul>
+        {{- else if .Status.ChecksEnabled }}{{ t .I18n "settings.updates.state_up_to_date" }}
+        {{- else }}{{ t .I18n "settings.updates.state_not_checking" }}
+        {{- end }}
+      </dd>
+
+      <dt class="text-neutral-500">{{ t .I18n "settings.updates.installed" }}</dt>
+      <dd id="updates-installed" class="text-neutral-200"><code>{{ if .Status.DevelopmentBuild }}{{ .Status.Installed }}{{ else }}v{{ .Status.Installed }}{{ end }}</code></dd>
+
+      <dt class="text-neutral-500">{{ t .I18n "settings.updates.available" }}</dt>
+      <dd id="updates-available" class="text-neutral-200">{{ with .Status.Available }}<code>v{{ . }}</code>{{ else }}{{ t $.I18n "settings.updates.none_found" }}{{ end }}</dd>
+
+      <dt class="text-neutral-500">{{ t .I18n "settings.updates.last_check" }}</dt>
+      <dd id="updates-last-check" class="text-neutral-200">
+        {{- with .Status.LastCheck }}{{ .At }} · <code>{{ .Host }}</code>
+        {{- else }}{{ t .I18n "settings.updates.never_checked" }}
+        {{- end }}
+      </dd>
+    </dl>
+
+    {{- with .Status.LastCheck }}
+    {{- if not .OK }}
+    <div id="updates-last-check-error" class="rounded-2xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-100">
+      <p class="font-medium">{{ t $.I18n "settings.updates.last_check_failed" }}</p>
+      <p class="mt-1 text-xs leading-5 text-red-100/80">{{ t $.I18n .ErrorKey }}{{ if .Status }} {{ t $.I18n "settings.updates.error_status" }} <code>{{ .Status }}</code>{{ end }}</p>
+      {{- with .Message }}
+      <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-neutral-950/50 px-3 py-2 text-xs text-red-100/90">{{ . }}</pre>
+      {{- end }}
+      <p class="mt-2 text-xs leading-5 text-red-100/80">{{ t $.I18n "settings.updates.error_retry" }}</p>
+    </div>
+    {{- end }}
+    {{- end }}
+  </section>
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">{{ t .I18n "settings.updates.history_title" }}</h3>
+    {{- if .Status.History }}
+    <ul id="updates-history" class="divide-y divide-neutral-800 rounded-2xl border border-neutral-800 bg-neutral-900/40 text-sm">
+      {{- range .Status.History }}
+      <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-2">
+        <span><code class="text-neutral-200">v{{ .Version }}</code> <span class="text-xs text-neutral-500">{{ .At }}</span></span>
+        <a href="{{ .NotesURL }}" target="_blank" rel="noopener noreferrer" class="text-xs font-medium text-purple-300 hover:text-purple-200">{{ t $.I18n "settings.updates.release_notes" }}</a>
+      </li>
+      {{- end }}
+    </ul>
+    {{- else }}
+    <p id="updates-history" class="text-sm text-neutral-500">{{ t .I18n "settings.updates.history_empty" }}</p>
+    {{- end }}
+  </section>
+</div>

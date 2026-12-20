@@ -1,0 +1,102 @@
+{{- with .UpdateAlerts }}
+<div id="update-alerts" class="shrink-0">
+  {{- with .Blocked }}
+  <div id="update-alert-blocked" role="alert" class="border-b border-red-500/20 bg-red-500/10 px-6 py-3 text-sm text-red-100">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+      <p class="font-medium">{{ t $.I18n "updates.alert.blocked_title" }} <code>v{{ .Version }}</code></p>
+      <a
+        href="/admin/settings/updates"
+        class="text-xs font-medium text-red-200 underline hover:text-white"
+        hx-get="/admin/settings/updates"
+        hx-target="body"
+        hx-push-url="true"
+      >{{ t $.I18n "updates.alert.link" }}</a>
+    </div>
+    <p class="mt-1 text-xs text-red-100/80">
+      {{ t $.I18n "updates.alert.installed" }} <code>v{{ $.UpdateAlerts.Installed }}</code>
+      {{- with $.UpdateAlerts.Available }} · {{ t $.I18n "updates.alert.available" }} <code>v{{ . }}</code>{{ end }}
+    </p>
+    <p class="mt-2 text-xs">
+      {{ if eq .Stage "rollback" }}{{ t $.I18n "updates.alert.stage_rollback" }}{{ else }}{{ t $.I18n "updates.alert.stage_check" }}{{ end }}
+      <span class="text-red-100/70">{{ t $.I18n "updates.alert.reason" }}:</span>
+      {{ if .ReasonKey }}{{ t $.I18n .ReasonKey }}{{ else }}<code>{{ .Reason }}</code>{{ end }}
+    </p>
+    {{- with .Detail }}
+    <pre class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-neutral-950/50 px-3 py-2 text-xs text-red-100/90">{{ . }}</pre>
+    {{- end }}
+    {{- if eq .Exit "theme" }}
+    <div id="update-alert-theme-ways" class="mt-2 text-xs">
+      <p>{{ t $.I18n "updates.alert.theme_ways" }}</p>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">
+        <li>{{ t $.I18n "updates.alert.theme_way_fixed" }}</li>
+        <li>{{ t $.I18n "updates.alert.theme_way_other" }}</li>
+        <li>{{ t $.I18n "updates.alert.theme_way_force" }} <code>umono upgrade --allow-theme-break</code></li>
+      </ul>
+    </div>
+    {{- else if eq .Exit "rollback" }}
+    <p id="update-alert-rollback" class="mt-2 text-xs">{{ t $.I18n "updates.alert.rollback" }} <code>umono upgrade</code></p>
+    {{- else }}
+    <p id="update-alert-retry" class="mt-2 text-xs">{{ t $.I18n "updates.alert.check_retry" }}</p>
+    {{- end }}
+  </div>
+  {{- end }}
+  {{- if .MinorUnsupported }}
+  <div id="update-alert-minor-unsupported" role="status" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-6 py-3 text-sm text-amber-100">
+    <p>
+      <span class="font-medium">{{ t $.I18n "updates.alert.minor_unsupported_title" }}</span>
+      <span class="text-xs text-amber-100/80">{{ t $.I18n "updates.alert.minor_unsupported" }} {{ t $.I18n "updates.alert.installed" }} <code>v{{ .Installed }}</code> · {{ t $.I18n "updates.alert.available" }} <code>v{{ .Available }}</code></span>
+    </p>
+    <a
+      href="/admin/settings/updates"
+      class="text-xs font-medium text-amber-200 underline hover:text-white"
+      hx-get="/admin/settings/updates"
+      hx-target="body"
+      hx-push-url="true"
+    >{{ t $.I18n "updates.alert.link" }}</a>
+  </div>
+  {{- end }}
+  {{- with .UnverifiedRelease }}
+  <div id="update-alert-unverified-release" role="status" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-6 py-3 text-sm text-amber-100">
+    <p>
+      <span class="font-medium">{{ t $.I18n "updates.alert.unverified_title" }} <code>v{{ . }}</code></span>
+      <span class="text-xs text-amber-100/80">{{ t $.I18n "updates.alert.unverified" }}</span>
+    </p>
+    <a
+      href="/admin/settings/updates"
+      class="text-xs font-medium text-amber-200 underline hover:text-white"
+      hx-get="/admin/settings/updates"
+      hx-target="body"
+      hx-push-url="true"
+    >{{ t $.I18n "updates.alert.link" }}</a>
+  </div>
+  {{- end }}
+  {{- with .PatchAvailable }}
+  <div id="update-alert-patch-available" role="status" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-sky-500/20 bg-sky-500/10 px-6 py-3 text-sm text-sky-100">
+    <p>
+      <span class="font-medium">{{ t $.I18n "updates.alert.patch_available_title" }} <code>v{{ . }}</code></span>
+      <span class="text-xs text-sky-100/80">{{ t $.I18n "updates.alert.patch_available" }}</span>
+    </p>
+    <a
+      href="/admin/settings/updates"
+      class="text-xs font-medium text-sky-200 underline hover:text-white"
+      hx-get="/admin/settings/updates"
+      hx-target="body"
+      hx-push-url="true"
+    >{{ t $.I18n "updates.alert.link" }}</a>
+  </div>
+  {{- end }}
+  {{- with .Applied }}
+  <div id="update-alert-applied" role="status" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-emerald-500/20 bg-emerald-500/10 px-6 py-3 text-sm text-emerald-100">
+    <p>
+      <span class="font-medium">{{ t $.I18n "updates.alert.applied_title" }} <code>v{{ .Version }}</code></span>
+      <span class="text-xs text-emerald-100/80">{{ .At }}</span>
+      <a href="{{ .NotesURL }}" target="_blank" rel="noopener noreferrer" class="ml-1 text-xs font-medium text-emerald-200 underline hover:text-white">{{ t $.I18n "updates.alert.release_notes" }}</a>
+    </p>
+    <form hx-post="/admin/settings/updates/notice/dismiss" hx-target="#update-alert-applied" hx-swap="outerHTML">
+      <input type="hidden" name="version" value="{{ .Version }}">
+      <button type="submit" class="cursor-pointer text-xs font-medium text-emerald-200 hover:text-white">{{ t $.I18n "updates.alert.dismiss" }}</button>
+    </form>
+  </div>
+  {{- end }}
+</div>
+{{- end -}}
