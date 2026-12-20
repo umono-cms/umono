@@ -1,0 +1,142 @@
+name: Publish
+
+# Publishes a release that the release workflow opened as a draft, after its
+# signature was uploaded by hand. The draft is checked with release-checker
+# before anything is public. A run that fails leaves the draft as it is.
+# The Publish button of GitHub is not used: it skips these checks.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag of the draft, like v0.11.0'
+        required: true
+        type: string
+      dry_run:
+        description: 'Check the draft without publishing it'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  # Only gh runs here. Write access is needed to see the draft: GitHub shows
+  # drafts only to those who can push.
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      assets: ${{ steps.fetch.outputs.assets }}
+    steps:
+      - name: Download the draft
+        id: fetch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          mkdir -p draft/assets
+          gh release view "$TAG" --json tagName,name,isDraft,assets > draft/release.json
+          gh release download "$TAG" -D draft/assets
+          # The names and the SHA-256 digests of the files that verify checks.
+          # publish compares them with the draft before it publishes it.
+          echo "assets=$(jq -c '[.assets[] | {name, digest}] | sort_by(.name)' draft/release.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Keep the draft for the verify job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: draft
+          path: draft
+          if-no-files-found: error
+          retention-days: 1
+
+  # Read access only, and no connection to GitHub: release-checker reads the
+  # files that the fetch job downloaded.
+  verify:
+    needs: fetch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: go.mod
+          # The module cache is not restored, so release-checker is built
+          # only from what the Go checksum database verifies.
+          cache: false
+
+      # The owner runs the same version on their machine before this workflow.
+      - name: Install release-checker
+        run: go install github.com/umono-cms/release-checker@v0.1.0
+
+      - name: Download the draft
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: draft
+          path: draft
+
+      - name: Verify the draft
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          status=0
+          release-checker verify -dir draft umono "$TAG" > verify.txt 2>&1 || status=$?
+          cat verify.txt
+          {
+            echo '```'
+            cat verify.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  # Only gh runs here. The draft is published only if its files are still the
+  # ones that verify checked: the same names and the same SHA-256 digests.
+  publish:
+    needs: [fetch, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Compare the draft with the verified files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          VERIFIED_ASSETS: ${{ needs.fetch.outputs.assets }}
+        run: |
+          if printf '%s' "$VERIFIED_ASSETS" | jq -e 'length == 0 or any(.[]; (.digest // "") == "")' > /dev/null; then
+            echo "::error::GitHub gave no SHA-256 digest for a file of the draft $TAG"
+            exit 1
+          fi
+          gh release view "$TAG" --json isDraft,assets > release.json
+          if [ "$(jq -r .isDraft release.json)" != "true" ]; then
+            echo "::error::$TAG is not a draft"
+            exit 1
+          fi
+          current=$(jq -c '[.assets[] | {name, digest}] | sort_by(.name)' release.json)
+          if [ "$current" != "$VERIFIED_ASSETS" ]; then
+            echo "::error::The draft $TAG changed after it was verified"
+            echo "verified: $VERIFIED_ASSETS"
+            echo "now:      $current"
+            exit 1
+          fi
+          echo "The files of the draft $TAG are the verified ones:"
+          jq -r '.assets[] | "  \(.name)  \(.digest)"' release.json
+
+      - name: Publish the release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: gh release edit "$TAG" --draft=false
+
+      - name: Report the dry run
+        if: ${{ inputs.dry_run }}
+        env:
+          TAG: ${{ inputs.tag }}
+        run: echo "Dry run, so $TAG is checked and not published."
