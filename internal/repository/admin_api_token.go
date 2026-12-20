@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"time"
+
 	"github.com/umono-cms/umono/internal/models"
 	"gorm.io/gorm"
 )
@@ -31,6 +33,11 @@ func (r *AdminAPITokenRepository) List() ([]models.AdminAPIToken, error) {
 		return nil, err
 	}
 	return rows, nil
+}
+
+// TouchLastUsed sets the last use of the token of the given ID to at.
+func (r *AdminAPITokenRepository) TouchLastUsed(id uint, at time.Time) error {
+	return r.db.Model(&models.AdminAPIToken{}).Where("id = ?", id).Update("last_used_at", at).Error
 }
 
 // Delete deletes the token of the given ID. It reports whether a token was

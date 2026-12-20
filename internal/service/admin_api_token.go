@@ -3,6 +3,7 @@ package service
 import (
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -82,6 +83,9 @@ var (
 	ErrAdminAPITokenInvalidExpiry = errors.New("admin api token invalid expiry")
 	// ErrAdminAPITokenNotFound is a token that does not exist.
 	ErrAdminAPITokenNotFound = errors.New("admin api token not found")
+	// ErrAdminAPITokenInvalid is a token that is not recognized, was revoked
+	// or has expired.
+	ErrAdminAPITokenInvalid = errors.New("admin api token invalid")
 )
 
 // adminAPITokenBytes is how many bytes of entropy the token of the Admin API
@@ -201,11 +205,56 @@ func (s *AdminAPITokenService) Revoke(id uint) error {
 	return nil
 }
 
+// Authenticate returns the row of the given token of the Admin API and
+// records its use as its last use.
+//
+// The hash of the token is compared with the hash of every row in constant
+// time, so the time of the answer does not tell how much of a hash matched.
+// It returns ErrAdminAPITokenInvalid when no row has the hash, which is also
+// the case of a revoked token, and when the token has expired.
+func (s *AdminAPITokenService) Authenticate(token string) (models.AdminAPIToken, error) {
+	hash := HashAdminAPIToken(token)
+
+	rows, err := s.repo.List()
+	if err != nil {
+		return models.AdminAPIToken{}, err
+	}
+
+	var row models.AdminAPIToken
+	found := false
+	for i := range rows {
+		if subtle.ConstantTimeCompare([]byte(rows[i].TokenHash), []byte(hash)) == 1 {
+			row = rows[i]
+			found = true
+		}
+	}
+	if !found {
+		return models.AdminAPIToken{}, ErrAdminAPITokenInvalid
+	}
+
+	if s.Status(row) == AdminAPITokenExpired {
+		return models.AdminAPIToken{}, ErrAdminAPITokenInvalid
+	}
+
+	now := s.now().UTC()
+	if err := s.repo.TouchLastUsed(row.ID, now); err != nil {
+		return models.AdminAPIToken{}, err
+	}
+	row.LastUsedAt = &now
+
+	return row, nil
+}
+
 // HashAdminAPIToken returns the hash of the given token of the Admin API: the
 // lowercase hex of its SHA-256 sum.
 func HashAdminAPIToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
+}
+
+// AdminAPITokenHasScope reports whether the token carries the given scope.
+func AdminAPITokenHasScope(token models.AdminAPIToken, scope string) bool {
+	return slices.Contains(strings.Fields(token.Scopes), scope)
 }
 
 // adminAPITokenScopes checks the scopes of a token of the Admin API and
