@@ -62,7 +62,26 @@ tags
 # End of https://www.toptal.com/developers/gitignore/api/linux,vim,go
 
 .env
+
+# The database, the backup of an update, its temporary file, the copy of the check mode
+# and the side files SQLite writes next to each of them.
 umono.db
+umono.db.previous
+umono.db.previous.tmp
+umono.db.check
+umono.db-journal
+umono.db-wal
+umono.db-shm
+umono.db.previous-journal
+umono.db.previous-wal
+umono.db.previous-shm
+umono.db.previous.tmp-journal
+umono.db.previous.tmp-wal
+umono.db.previous.tmp-shm
+umono.db.check-journal
+umono.db.check-wal
+umono.db.check-shm
+
 bin/tailwindcss
 tmp
 session_storage.db
