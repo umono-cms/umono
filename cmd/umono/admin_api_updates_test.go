@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -204,5 +206,193 @@ func TestAdminAPIUpdatesWithAToken(t *testing.T) {
 	readBody(t, unknownRes)
 	if unknownRes.StatusCode != http.StatusNotFound {
 		t.Fatalf("got status %d, want %d", unknownRes.StatusCode, http.StatusNotFound)
+	}
+}
+
+// saveAdminAPIUpdateState stores state as the state of the update checks.
+func saveAdminAPIUpdateState(t *testing.T, db *gorm.DB, state service.UpdateCheckState) {
+	t.Helper()
+
+	data, err := json.Marshal(state)
+	if err != nil {
+		t.Fatalf("marshal the state: %v", err)
+	}
+	if err := repository.NewOptionRepository(db).SaveOption(service.UpdateCheckStateOptionKey, string(data)); err != nil {
+		t.Fatalf("save the state: %v", err)
+	}
+}
+
+// checkAdminAPIUpdates requests GET /_api/admin/v1/updates with token and
+// compares the JSON body with want, ignoring the order of the keys.
+func checkAdminAPIUpdates(t *testing.T, app http.Handler, token, want string) {
+	t.Helper()
+
+	res := getAdminAPI(t, app, "/_api/admin/v1/updates", "Bearer "+token, "")
+	body := readBody(t, res)
+
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("got status %d, want %d", res.StatusCode, http.StatusOK)
+	}
+
+	var got any
+	if err := json.Unmarshal([]byte(body), &got); err != nil {
+		t.Fatalf("unmarshal the body: %v\n%s", err, body)
+	}
+
+	var expected any
+	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+		t.Fatalf("unmarshal the wanted body: %v\n%s", err, want)
+	}
+
+	if !reflect.DeepEqual(got, expected) {
+		t.Fatalf("got the body\n%s\nwant\n%s", body, want)
+	}
+}
+
+// TestAdminAPIUpdatesAnswer checks that the answer of the Admin API about the
+// updates tells the admin what the status of the updates is.
+func TestAdminAPIUpdatesAnswer(t *testing.T) {
+	at := time.Date(2026, time.November, 28, 9, 0, 0, 0, time.UTC)
+	ok := &service.UpdateCheckRound{At: at, Host: "api.github.com", OK: true}
+	longAgo := time.Date(2026, time.January, 1, 9, 0, 0, 0, time.UTC)
+	recently := time.Now().Add(-47 * time.Hour)
+
+	for _, tc := range []struct {
+		name     string
+		version  string
+		settings func(*service.UpdateSettings)
+		state    service.UpdateCheckState
+		marker   string
+		history  []string
+		want     string
+	}{
+		{
+			name:    "nothing",
+			version: "0.11.2",
+			state:   service.UpdateCheckState{LastCheck: ok, Available: "0.11.2"},
+			want:    `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","available":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "blocked at check",
+			version: "0.11.2",
+			state: service.UpdateCheckState{
+				LastCheck: ok,
+				Available: "0.11.3",
+				Blocked:   &service.UpdateBlocked{Version: "0.11.3", Stage: service.UpdateStageCheck, Reason: "theme", Detail: "folio: a rule"},
+			},
+			want: `{"attention":true,"reasons":["blocked"],"checks_enabled":true,"installed":"0.11.2","available":"0.11.3","blocked":{"version":"0.11.3","stage":"check","reason":"theme","detail":"folio: a rule"},"minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "blocked at rollback",
+			version: "0.11.2",
+			state: service.UpdateCheckState{
+				LastCheck: ok,
+				Available: "0.11.3",
+				Blocked:   &service.UpdateBlocked{Version: "0.11.3", Stage: service.UpdateStageRollback, Reason: "migration", Detail: "v0.11.3_1-pages: no such column"},
+			},
+			want: `{"attention":true,"reasons":["blocked"],"checks_enabled":true,"installed":"0.11.2","available":"0.11.3","blocked":{"version":"0.11.3","stage":"rollback","reason":"migration","detail":"v0.11.3_1-pages: no such column"},"minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "minor unsupported",
+			version: "0.11.2",
+			state:   service.UpdateCheckState{LastCheck: ok, Available: "0.12.0"},
+			want:    `{"attention":true,"reasons":["minor_unsupported"],"checks_enabled":true,"installed":"0.11.2","available":"0.12.0","minor_supported":false,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "check failing",
+			version: "0.11.2",
+			state: service.UpdateCheckState{
+				LastCheck:     &service.UpdateCheckRound{At: at, Host: "api.github.com", Error: service.UpdateCheckUnreachable},
+				LastSuccessAt: &longAgo,
+			},
+			want: `{"attention":true,"reasons":["check_failing"],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"unreachable"},"history":[]}`,
+		},
+		{
+			name:    "check failing since the first failed round",
+			version: "0.11.2",
+			state: service.UpdateCheckState{
+				LastCheck:    &service.UpdateCheckRound{At: at, Host: "api.github.com", Error: service.UpdateCheckUnreachable},
+				FailingSince: &longAgo,
+			},
+			want: `{"attention":true,"reasons":["check_failing"],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"unreachable"},"history":[]}`,
+		},
+		{
+			name:    "check failing for less than 48 hours",
+			version: "0.11.2",
+			state: service.UpdateCheckState{
+				LastCheck:     &service.UpdateCheckRound{At: at, Host: "api.github.com", Error: service.UpdateCheckUnreachable},
+				LastSuccessAt: &recently,
+			},
+			want: `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":false,"error":"unreachable"},"history":[]}`,
+		},
+		{
+			name:    "unverified release",
+			version: "0.11.2",
+			state:   service.UpdateCheckState{LastCheck: ok, Available: "0.11.3", UnverifiedRelease: "0.11.3"},
+			want:    `{"attention":true,"reasons":["unverified_release"],"checks_enabled":true,"installed":"0.11.2","available":"0.11.3","unverified_release":{"version":"0.11.3"},"minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "patch available",
+			version: "0.11.2",
+			settings: func(s *service.UpdateSettings) {
+				s.AutoApplyPatches = false
+			},
+			state: service.UpdateCheckState{LastCheck: ok, Available: "0.11.3"},
+			want:  `{"attention":true,"reasons":["patch_available"],"checks_enabled":true,"installed":"0.11.2","available":"0.11.3","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "restart pending",
+			version: "0.11.2",
+			state:   service.UpdateCheckState{LastCheck: ok, Available: "0.11.3"},
+			marker:  `{"version":"v0.11.3"}`,
+			want:    `{"attention":true,"reasons":["restart_pending"],"checks_enabled":true,"installed":"0.11.2","available":"0.11.3","restart_pending":{"version":"0.11.3"},"minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+		{
+			name:    "applied updates",
+			version: "0.11.2",
+			state:   service.UpdateCheckState{LastCheck: ok, Available: "0.11.2"},
+			history: []string{"0.11.0", "0.11.1", "0.11.2"},
+			want:    `{"attention":false,"reasons":[],"checks_enabled":true,"installed":"0.11.2","available":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[{"version":"0.11.2","at":"2026-11-22T09:00:00Z"},{"version":"0.11.1","at":"2026-11-21T09:00:00Z"},{"version":"0.11.0","at":"2026-11-20T09:00:00Z"}]}`,
+		},
+		{
+			name:    "checks disabled",
+			version: "0.11.2",
+			settings: func(s *service.UpdateSettings) {
+				s.ChecksEnabled = false
+			},
+			state: service.UpdateCheckState{LastCheck: ok, Available: "0.11.2"},
+			want:  `{"attention":false,"reasons":[],"checks_enabled":false,"installed":"0.11.2","available":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, db := newAdminAPIUpdatesApp(t, tc.version)
+			token, _ := createAdminAPIToken(t, db)
+
+			if tc.settings != nil {
+				options := service.NewOptionService(repository.NewOptionRepository(db), nil)
+				s := service.DefaultUpdateSettings()
+				tc.settings(&s)
+				if err := options.SaveUpdateSettings(s); err != nil {
+					t.Fatalf("save the update settings: %v", err)
+				}
+			}
+
+			saveAdminAPIUpdateState(t, db, tc.state)
+
+			if tc.marker != "" {
+				if err := os.WriteFile(".update-pending", []byte(tc.marker), 0o600); err != nil {
+					t.Fatalf("write the marker of the update: %v", err)
+				}
+			}
+
+			history := repository.NewAppliedUpdateRepository(db)
+			for i, version := range tc.history {
+				if err := history.Add(version, time.Date(2026, time.November, 20+i, 9, 0, 0, 0, time.UTC)); err != nil {
+					t.Fatalf("add the applied update %s: %v", version, err)
+				}
+			}
+
+			checkAdminAPIUpdates(t, app, token, tc.want)
+		})
 	}
 }
