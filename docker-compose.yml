@@ -10,9 +10,9 @@
 #   docker compose up -d
 #
 # The port that create asks must be UMONO_PORT, which is 8999 unless it is
-# set. The project is created in ./site (UMONO_PROJECT), which belongs to the
-# owner of this directory. Umono runs from there, its updates do not touch the
-# image. Other commands of the CLI run in the project:
+# set. The project is always created in ./site, which belongs to the owner of
+# this directory. Umono runs from there, its updates do not touch the image.
+# Other commands of the CLI run in the project:
 #
 #   docker compose run --rm cli upgrade && docker compose restart umono
 #   docker compose run --rm cli theme install <file in ./site>
@@ -23,8 +23,6 @@ x-umono-image: &umono-image
   init: true
   volumes:
     - .:/umono
-  environment:
-    UMONO_PROJECT: ${UMONO_PROJECT:-site}
 
 services:
   # Umono itself: the binary in the project, without `umono up`, whose .PID

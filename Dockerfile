@@ -33,9 +33,9 @@ RUN curl -fsSL --proto '=https' --tlsv1.2 https://umono.io/install.sh -o /tmp/in
 COPY <<'EOF' /usr/local/bin/umono-docker
 #!/bin/sh
 # The entrypoint of the image. The directory of docker-compose.yml is mounted
-# at /umono and the project is its subdirectory $UMONO_PROJECT.
+# at /umono and the project is always its subdirectory site.
 #
-#   create [flags]  umono create [flags] $UMONO_PROJECT, in /umono
+#   create [flags]  umono create [flags] site, in /umono
 #   serve           ./umono in the project: Umono itself
 #   <command>       umono <command> in the project: upgrade, theme install
 #
@@ -45,20 +45,19 @@ COPY <<'EOF' /usr/local/bin/umono-docker
 # to root and the command runs as root, which is that user.
 set -eu
 
-project="${UMONO_PROJECT:-site}"
 owner=$(stat -c '%u:%g' /umono)
 
 if [ "${1:-}" = create ]; then
     shift
     cd /umono
-    exec su-exec "$owner" umono create "$@" "$project"
+    exec su-exec "$owner" umono create "$@" site
 fi
 
-if [ ! -d "/umono/$project" ]; then
-    echo "error: there is no project in ./$project; create it first: docker compose run --rm cli create" >&2
+if [ ! -d /umono/site ]; then
+    echo "error: there is no project in ./site; create it first: docker compose run --rm cli create" >&2
     exit 1
 fi
-cd "/umono/$project"
+cd /umono/site
 
 if [ "${1:-}" = serve ]; then
     exec su-exec "$owner" ./umono
