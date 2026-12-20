@@ -171,7 +171,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	sitePageHandler := handler.NewSitePageHandler(sitePageService, componentService, themeService)
 	componentHandler := handler.NewComponentHandler(componentService, sitePageService)
 	mediaHandler := handler.NewMediaHandler(mediaService, storageService, optionService)
-	settingsHandler := handler.NewSettingsHandler(settingsService, optionService, sitePageService, storageService, themeService, adminAPITokenService)
+	settingsHandler := handler.NewSettingsHandler(settingsService, optionService, sitePageService, storageService, themeService, adminAPITokenService, updateStatus)
 	systemHandler := handler.NewSystemHandler(systemService, jobService, sitePageService)
 	contextHandler := handler.NewContextHandler(siteContextService, sitePageService)
 	optionHandler := handler.NewOptionHandler(optionService)
@@ -196,9 +196,10 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	authHandler := handler.NewAuthHandler(store)
 
 	logged := middleware.Logged(store)
-	// page is a route of a signed-in admin, htmxOnly one that only htmx
-	// requests reach.
-	page := func(h http.Handler) http.Handler { return logged(h) }
+	updateAlerts := middleware.UpdateStatus(updateStatus)
+	// page is a route of a signed-in admin, whose pages show the alerts
+	// about the updates, htmxOnly one that only htmx requests reach.
+	page := func(h http.Handler) http.Handler { return logged(updateAlerts(h)) }
 	htmxOnly := func(h http.Handler) http.Handler { return logged(middleware.OnlyHTMX(h)) }
 
 	adminRoutes := []struct {
@@ -250,6 +251,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 		{"GET /admin/settings/admin-api", page(handler.Func(settingsHandler.RenderAdminAPI))},
 		{"POST /admin/settings/admin-api/tokens", htmxOnly(handler.Func(settingsHandler.CreateAdminAPIToken))},
 		{"DELETE /admin/settings/admin-api/tokens/{id}", htmxOnly(handler.Func(settingsHandler.RevokeAdminAPIToken))},
+		{"POST /admin/settings/updates/notice/dismiss", htmxOnly(handler.Func(settingsHandler.DismissUpdateNotice))},
 		{"GET /admin/settings/about", page(handler.Func(settingsHandler.RenderAbout))},
 		{"POST /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Upload))},
 		{"DELETE /admin/settings/favicon", htmxOnly(handler.Func(faviconSettingsHandler.Remove))},

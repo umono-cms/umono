@@ -12,7 +12,10 @@
   <script src="/static/js/htmx.min.js?v={{.Version}}"></script>
   <script src="/static/js/admin.js?v={{.Version}}"></script>
 </head>
-<body class="bg-neutral-900 text-neutral-200">
+<body class="flex h-screen flex-col bg-neutral-900 text-neutral-200">
+  {{- template "partials/update-alerts" . }}
+  <div class="min-h-0 flex-1">
   {{embed}}
+  </div>
 </body>
 </html>

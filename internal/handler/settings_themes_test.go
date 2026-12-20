@@ -84,7 +84,7 @@ func newThemesTestAppWithDB(t *testing.T, reg service.ContractRegistry, middlewa
 		repository.NewThemeRepository(db),
 		reg,
 	)
-	h := NewSettingsHandler(service.NewSettingsService(), nil, nil, nil, ts, nil)
+	h := NewSettingsHandler(service.NewSettingsService(), nil, nil, nil, ts, nil, nil)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /admin/settings/themes", Func(h.RenderThemes))

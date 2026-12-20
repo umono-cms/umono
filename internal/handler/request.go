@@ -67,8 +67,8 @@ func withFaviconHref(r *http.Request, href string) *http.Request {
 
 // viewData adds the values every view gets to data: the translator of the
 // request, its language and direction, whether it comes from htmx, the
-// version of Umono, the address of the favicon and which part of the admin
-// interface htmx sends it from.
+// version of Umono, the address of the favicon, the alerts about the updates
+// and which part of the admin interface htmx sends it from.
 func viewData(r *http.Request, data map[string]any) map[string]any {
 	if data == nil {
 		data = map[string]any{}
@@ -81,6 +81,7 @@ func viewData(r *http.Request, data map[string]any) map[string]any {
 	data["IsHTMX"] = isHTMX(r)
 	data["Version"] = umono.Version
 	data["FaviconHref"] = r.Context().Value(faviconHrefKey{})
+	data["UpdateAlerts"] = updateAlertsOf(r)
 	data["IsAlreadyOnSettings"] = strings.Contains(current, "/admin/settings")
 	data["IsAlreadyOnSystem"] = strings.Contains(current, "/admin/system")
 	data["IsAlreadyOnSitePages"] = strings.Contains(current, "/admin/site-pages")

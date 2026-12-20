@@ -14,9 +14,10 @@ X-Powered-By: Umono
   <script src="/static/js/htmx.min.js?v=dev"></script>
   <script src="/static/js/admin.js?v=dev"></script>
 </head>
-<body class="bg-neutral-900 text-neutral-200">
-  <div class="min-h-screen bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
-  <div class="flex h-screen overflow-hidden">
+<body class="flex h-screen flex-col bg-neutral-900 text-neutral-200">
+  <div class="min-h-0 flex-1">
+  <div class="h-full bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
+  <div class="flex h-full overflow-hidden">
     <aside class="w-80 bg-neutral-800/40 backdrop-blur-xl border-r border-neutral-700/50 flex flex-col">
       <div class="p-6 border-b border-neutral-700/50 flex items-center justify-between group">
         <h1 class="text-2xl font-bold bg-gradient-to-br from-purple-400 to-indigo-300 bg-clip-text text-transparent tracking-tight">
@@ -385,6 +386,10 @@ X-Powered-By: Umono
         <h2 class="text-lg font-semibold text-neutral-200">Güncellemeler</h2>
       </div>
     </header>
+    <div id="updates-development-build" class="mx-6 mt-6 max-w-xl rounded-2xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+      <p class="font-medium">Bu bir geliştirme build&#39;i</p>
+      <p class="mt-1 text-xs leading-5 text-sky-100/80">Geliştirme build&#39;i güncellemeleri denetlemez: GitHub&#39;a istek göndermez, hiçbir şey indirmez ve uygulamaz. Ayarlar kaydedilebilir ama etkisizdir.</p>
+    </div>
     <form
   id="settings-updates-form"
   class="p-6 max-w-xl space-y-6"
@@ -512,6 +517,33 @@ X-Powered-By: Umono
   </div>
 </form>
 
+    <div id="settings-updates-status" class="px-6 pb-6 max-w-xl space-y-6">
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">Güncellemelerin durumu</h3>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3 text-sm">
+      <dt class="text-neutral-500">Durum</dt>
+      <dd id="updates-state" class="text-neutral-200">Güncellemeler denetlenmiyor
+      </dd>
+
+      <dt class="text-neutral-500">Kurulu sürüm</dt>
+      <dd id="updates-installed" class="text-neutral-200"><code>dev</code></dd>
+
+      <dt class="text-neutral-500">Bulunan son sürüm</dt>
+      <dd id="updates-available" class="text-neutral-200">Henüz bulunmadı</dd>
+
+      <dt class="text-neutral-500">Son denetim</dt>
+      <dd id="updates-last-check" class="text-neutral-200">Henüz denetim yapılmadı
+      </dd>
+    </dl>
+  </section>
+
+  <section class="space-y-3">
+    <h3 class="text-sm font-medium text-neutral-300">Uygulanan güncellemeler</h3>
+    <p id="updates-history" class="text-sm text-neutral-500">Henüz bir güncelleme uygulanmadı.</p>
+  </section>
+</div>
+
     <div class="px-6 pb-6 max-w-xl">
       <div class="rounded-2xl border border-neutral-800 bg-neutral-900/40 px-4 py-3">
         <p class="text-sm font-medium text-neutral-200">Bir monitörle haberdar olun</p>
@@ -532,5 +564,6 @@ X-Powered-By: Umono
   </div>
 </div>
 
+  </div>
 </body>
 </html>

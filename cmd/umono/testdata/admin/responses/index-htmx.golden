@@ -4,8 +4,8 @@ Content-Type: text/html; charset=utf-8
 Hx-Push-Url: /admin/site-pages/2
 X-Powered-By: Umono
 
-<div class="min-h-screen bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
-  <div class="flex h-screen overflow-hidden">
+<div class="h-full bg-neutral-900 font-sans selection:bg-purple-500/30 text-neutral-200">
+  <div class="flex h-full overflow-hidden">
     <aside class="w-80 bg-neutral-800/40 backdrop-blur-xl border-r border-neutral-700/50 flex flex-col">
       <div class="p-6 border-b border-neutral-700/50 flex items-center justify-between group">
         <h1 class="text-2xl font-bold bg-gradient-to-br from-purple-400 to-indigo-300 bg-clip-text text-transparent tracking-tight">
