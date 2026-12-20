@@ -47,6 +47,22 @@ func dispatchAdmin(admin, site http.Handler) http.Handler {
 	})
 }
 
+// adminAPIPrefix is the prefix of the paths of the Admin API.
+const adminAPIPrefix = "/_api/admin/v1/"
+
+// dispatchAdminAPI passes the requests for the paths under adminAPIPrefix,
+// as they were sent, to api and every other request to site.
+func dispatchAdminAPI(api, site http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.EscapedPath()
+		if strings.HasPrefix(path, adminAPIPrefix) {
+			api.ServeHTTP(w, r)
+			return
+		}
+		site.ServeHTTP(w, r)
+	})
+}
+
 // redirectTrailingSlash redirects a GET or a HEAD of a path that ends with
 // "/" permanently to the path without it, with the query kept: /yazi/ and
 // /yazi// go to /yazi. The same page used to be served at these addresses,
