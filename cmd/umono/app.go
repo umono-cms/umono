@@ -177,6 +177,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	optionHandler := handler.NewOptionHandler(optionService)
 	faviconHandler := handler.NewFaviconHandler(faviconService)
 	faviconSettingsHandler := handler.NewFaviconSettingsHandler(faviconService)
+	adminAPIHandler := handler.NewAdminAPIHandler(updateStatus)
 
 	shellHandler, err := handler.NewShellHandler(umono.Shell())
 	if err != nil {
@@ -311,7 +312,14 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	language := middleware.Language(optionService, bundle)
 	site := poweredBy(language(redirectTrailingSlash(visitor)))
 	adminSite := poweredBy(language(redirectTrailingSlash(faviconHandler.Href(admin))))
-	root := dispatchAdmin(adminSite, site)
+
+	// Every request under adminAPIPrefix needs a token of the Admin API,
+	// also one for a path that has no route. Each route asks for its scope.
+	adminAPI := http.NewServeMux()
+	adminAPI.Handle("GET "+adminAPIPrefix+"updates", middleware.AdminAPIScope(service.AdminAPIScopeUpdatesRead)(handler.Func(adminAPIHandler.Updates)))
+	adminAPISite := poweredBy(middleware.AdminAPIToken(adminAPITokenService)(adminAPI))
+
+	root := dispatchAdmin(adminSite, dispatchAdminAPI(adminAPISite, site))
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
 	}
