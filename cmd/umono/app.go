@@ -33,6 +33,10 @@ type umonoApp struct {
 // bodyLimit is the longest request body: the largest image upload.
 const bodyLimit = service.LocalStorageImageUploadBodyLimitMB * 1024 * 1024
 
+// loginBodyLimit is the longest body of POST /login, the only route that
+// reads a body without a session. The login form is two short fields.
+const loginBodyLimit = 64 << 10
+
 // startupOptions are what a start of Umono adds to the steps of newApp.
 type startupOptions struct {
 	// backup takes the update backup right before the first change of the
@@ -295,7 +299,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	}
 
 	visitor := http.NewServeMux()
-	visitor.Handle("POST /login", handler.Func(authHandler.Login))
+	visitor.Handle("POST /login", requireDeclaredBody(loginBodyLimit, handler.Func(authHandler.Login)))
 	visitor.HandleFunc("GET /uploads/variants/{path...}", mediaHandler.Serve)
 	visitor.HandleFunc("GET /uploads/{filename}", mediaHandler.Serve)
 	visitor.HandleFunc("GET /_umono/{file}", shellHandler.Serve)

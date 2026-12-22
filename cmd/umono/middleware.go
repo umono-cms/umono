@@ -23,6 +23,21 @@ func limitBody(limit int64, next http.Handler) http.Handler {
 	})
 }
 
+// requireDeclaredBody passes on only requests that declare a body of at most
+// limit bytes. A longer body and one of undeclared length are answered with
+// 413 without being read. The connection is closed: to keep it, the server
+// would read the rest of a short body before it sends the answer.
+func requireDeclaredBody(limit int64, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength < 0 || r.ContentLength > limit {
+			w.Header().Set("Connection", "close")
+			handler.SendStatus(w, http.StatusRequestEntityTooLarge)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // delayHTMX delays every htmx request by 400 milliseconds in development, so
 // the loading states of the admin interface can be seen.
 func delayHTMX(next http.Handler) http.Handler {
