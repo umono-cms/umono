@@ -71,7 +71,7 @@ func newSitePageTestApp(t *testing.T, themes service.PageThemes) (*http.ServeMux
 	}
 
 	optionRepo := repository.NewOptionRepository(db)
-	sps := service.NewSitePageService(repository.NewSitePageRepository(db), optionRepo, cc)
+	sps := service.NewSitePageService(repository.NewSitePageRepository(db), cc)
 	if themes != nil {
 		sps.SetPageThemes(themes)
 	}

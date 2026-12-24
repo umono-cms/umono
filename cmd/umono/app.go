@@ -28,6 +28,7 @@ type umonoApp struct {
 
 	updateChecks *service.UpdateCheckService  // started by main, not by newApp
 	updateStatus *service.UpdateStatusService // the status of the updates, for the admin interface and the Admin API
+	sitePages    *service.SitePageService     // serveUntilRestart recomputes the diagnostics of the pages
 }
 
 // bodyLimit is the longest request body: the largest image upload.
@@ -116,12 +117,10 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 		return nil, fmt.Errorf("content compiler err: %w", err)
 	}
 	componentService.SetContentCompiler(contentCompiler)
-	sitePageService := service.NewSitePageService(sitePageRepo, optionRepo, contentCompiler)
+	sitePageService := service.NewSitePageService(sitePageRepo, contentCompiler)
 	sitePageService.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
 	recomputeDiagnostics := func(ctx context.Context) {
-		if err := sitePageService.RecomputeAllDiagnostics(context.WithoutCancel(ctx)); err != nil {
-			log.Printf("recompute page diagnostics: %v", err)
-		}
+		sitePageService.RecomputeAllDiagnostics(context.WithoutCancel(ctx))
 	}
 	componentService.OnRenderInputChange(recomputeDiagnostics)
 	mediaService.OnRenderInputChange(recomputeDiagnostics)
@@ -148,9 +147,6 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 		if err := themeService.LoadDev(context.Background()); err != nil {
 			log.Printf("error: theme in development: %v", err)
 		}
-	}
-	if err := sitePageService.FillDiagnosticsOnce(context.Background()); err != nil {
-		log.Printf("fill page diagnostics: %v", err)
 	}
 
 	jobService := service.NewJobService(jobRepo)
@@ -329,5 +325,5 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
 	}
-	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks, updateStatus: updateStatus}, nil
+	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks, updateStatus: updateStatus, sitePages: sitePageService}, nil
 }

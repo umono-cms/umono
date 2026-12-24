@@ -66,6 +66,11 @@ func serveUntilRestart(srv *http.Server, ln net.Listener, app *umonoApp, db *gor
 
 	log.Printf("listening on %s", ln.Addr())
 
+	// What the pages render may have changed while Umono was stopped, for
+	// example with the Compono of a new binary. The diagnostics are not a
+	// step of the start: on a large site they take up to a minute.
+	go app.sitePages.RecomputeAllDiagnostics(context.Background())
+
 	err := srv.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		// The update that shut the server down replaces the process, so

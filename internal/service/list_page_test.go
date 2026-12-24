@@ -41,7 +41,7 @@ func TestSitePageServiceGetPage(t *testing.T) {
 		}
 	}
 
-	svc := NewSitePageService(repository.NewSitePageRepository(db), nil, nil)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), nil)
 
 	items, next := svc.GetPage(0)
 	if got, want := len(items), 50; got != want {
@@ -103,7 +103,7 @@ func TestSitePageServiceGetPageBreaksTiesByID(t *testing.T) {
 		}
 	}
 
-	svc := NewSitePageService(repository.NewSitePageRepository(db), nil, nil)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), nil)
 
 	items, next := svc.GetPage(0)
 	if got, want := next, 0; got != want {

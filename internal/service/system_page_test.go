@@ -133,9 +133,7 @@ func TestSystemPageDiagnosticsArePublished(t *testing.T) {
 
 	p := createNotFoundSystemPage(t, db, "{{ MISSING }}")
 
-	if err := svc.RecomputeAllDiagnostics(context.Background()); err != nil {
-		t.Fatalf("RecomputeAllDiagnostics: %v", err)
-	}
+	svc.RecomputeAllDiagnostics(context.Background())
 
 	d := svc.PublishedDiagnostics()
 	if got, want := len(d), 1; got != want {

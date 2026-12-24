@@ -113,9 +113,9 @@ func hasTable(t *testing.T, db *sql.DB, name string) bool {
 }
 
 // The baseline sets up the rows that v0.10 wrote to an empty database: the
-// option of the migration of the global parameter lines and the empty 404
-// system page, both with the ID 1, and the date of the page in the format of
-// v0.10.
+// options of the migration of the global parameter lines and of the first
+// fill of the page diagnostics, and the empty 404 system page with the ID 1
+// and the date in the format of v0.10.
 func TestBaselineSetsUpTheRowsOfV010(t *testing.T) {
 	db := newRunTestDB(t)
 	before := time.Now().Add(-time.Second)
@@ -123,8 +123,8 @@ func TestBaselineSetsUpTheRowsOfV010(t *testing.T) {
 		t.Fatalf("run the baseline: %v", err)
 	}
 
-	options := rowsOf(t, db, "SELECT id, key, value FROM options")
-	if want := []string{"1 | migration_global_param_line | done"}; !slices.Equal(options, want) {
+	options := rowsOf(t, db, "SELECT id, key, value FROM options ORDER BY id")
+	if want := []string{"1 | migration_global_param_line | done", "2 | page_diagnostics_filled | done"}; !slices.Equal(options, want) {
 		t.Errorf("options = %q, want %q", options, want)
 	}
 

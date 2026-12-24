@@ -772,7 +772,7 @@ func TestSitePageServiceCountsPagesBySiteContext(t *testing.T) {
 		t.Fatalf("NewContentCompiler() error = %v", err)
 	}
 
-	svc := NewSitePageService(repository.NewSitePageRepository(db), nil, compiler)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), compiler)
 
 	pages := []models.SitePage{
 		{Name: "One", Slug: "one", Content: "{{ context(site/menu) }}", Enabled: true},

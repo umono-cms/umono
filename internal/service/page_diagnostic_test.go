@@ -27,7 +27,7 @@ func newPageDiagnosticTestService(t *testing.T) (*SitePageService, *ContentCompi
 		t.Fatalf("new content compiler: %v", err)
 	}
 
-	svc := NewSitePageService(repository.NewSitePageRepository(db), nil, cc)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), cc)
 	svc.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
 
 	return svc, cc, db
@@ -171,9 +171,7 @@ func TestSitePageServiceRecomputeAllDiagnostics(t *testing.T) {
 		t.Fatalf("PublishedDiagnostics len after LoadGlobalComponent = %d, want %d", got, want)
 	}
 
-	if err := svc.RecomputeAllDiagnostics(context.Background()); err != nil {
-		t.Fatalf("RecomputeAllDiagnostics: %v", err)
-	}
+	svc.RecomputeAllDiagnostics(context.Background())
 
 	if got := len(svc.PublishedDiagnostics()); got != 0 {
 		t.Fatalf("PublishedDiagnostics len after RecomputeAllDiagnostics = %d, want 0", got)
@@ -244,58 +242,6 @@ func TestSitePageServicePublishedDiagnosticsOrder(t *testing.T) {
 	}
 }
 
-func TestSitePageServiceFillDiagnosticsOnce(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := db.AutoMigrate(&models.SitePage{}, &models.Component{}, &models.PageDiagnostic{}, &models.Option{}); err != nil {
-		t.Fatalf("migrate: %v", err)
-	}
-
-	cc, err := NewContentCompiler(nil)
-	if err != nil {
-		t.Fatalf("new content compiler: %v", err)
-	}
-
-	optRepo := repository.NewOptionRepository(db)
-	svc := NewSitePageService(repository.NewSitePageRepository(db), optRepo, cc)
-	svc.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
-
-	if err := db.Create(&models.SitePage{Name: "Old", Slug: "old", Enabled: true, Content: "{{ MISSING }}"}).Error; err != nil {
-		t.Fatalf("create Old page: %v", err)
-	}
-
-	if got, want := len(svc.PublishedDiagnostics()), 0; got != want {
-		t.Fatalf("PublishedDiagnostics len = %d, want %d", got, want)
-	}
-
-	if err := svc.FillDiagnosticsOnce(context.Background()); err != nil {
-		t.Fatalf("FillDiagnosticsOnce: %v", err)
-	}
-
-	if got, want := len(svc.PublishedDiagnostics()), 1; got != want {
-		t.Fatalf("PublishedDiagnostics len = %d, want %d", got, want)
-	}
-
-	filledOpt := optRepo.GetOptionByKey("page_diagnostics_filled")
-	if filledOpt.ID == 0 {
-		t.Fatalf("optRepo.GetOptionByKey(\"page_diagnostics_filled\").ID = 0, want non-zero")
-	}
-
-	if err := db.Create(&models.SitePage{Name: "Later", Slug: "later", Enabled: true, Content: "{{ MISSING }}"}).Error; err != nil {
-		t.Fatalf("create Later page: %v", err)
-	}
-
-	if err := svc.FillDiagnosticsOnce(context.Background()); err != nil {
-		t.Fatalf("FillDiagnosticsOnce second call: %v", err)
-	}
-
-	if got, want := len(svc.PublishedDiagnostics()), 1; got != want {
-		t.Fatalf("PublishedDiagnostics len = %d, want %d", got, want)
-	}
-}
-
 func newPublicRenderTestService(t *testing.T) (*SitePageService, *ContentCompiler) {
 	t.Helper()
 
@@ -312,8 +258,7 @@ func newPublicRenderTestService(t *testing.T) (*SitePageService, *ContentCompile
 		t.Fatalf("new content compiler: %v", err)
 	}
 
-	optRepo := repository.NewOptionRepository(db)
-	svc := NewSitePageService(repository.NewSitePageRepository(db), optRepo, cc)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), cc)
 	svc.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
 
 	return svc, cc

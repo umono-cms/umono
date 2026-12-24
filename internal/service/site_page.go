@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"regexp"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -45,19 +47,18 @@ type RenderedPage struct {
 
 type SitePageService struct {
 	repo            *repository.SitePageRepository
-	optRepo         *repository.OptionRepository
 	contentCompiler *ContentCompiler
 	diagnosticRepo  *repository.PageDiagnosticRepository
 	pageThemes      PageThemes
-	// diagnosticMu serializes the recomputations of the stored diagnostics so
-	// that the last one writes what the latest inputs render.
-	diagnosticMu sync.Mutex
+	// diagnosticLocks holds a *sync.Mutex for every page id. It serializes the
+	// recomputations of the stored diagnostics of a page so that the last one
+	// writes what the latest inputs render. A page never waits for the others.
+	diagnosticLocks sync.Map
 }
 
-func NewSitePageService(r *repository.SitePageRepository, or *repository.OptionRepository, cc *ContentCompiler) *SitePageService {
+func NewSitePageService(r *repository.SitePageRepository, cc *ContentCompiler) *SitePageService {
 	return &SitePageService{
 		repo:            r,
-		optRepo:         or,
 		contentCompiler: cc,
 	}
 }
@@ -274,6 +275,9 @@ func (s *SitePageService) Delete(id uint) error {
 	if s.repo.GetByID(id).SystemKey != nil {
 		return ErrSystemPage
 	}
+	// A recomputation that runs now must not store the diagnostics of the
+	// page after they are deleted.
+	defer s.lockDiagnostics(id)()
 	if err := s.repo.Delete(id); err != nil {
 		return err
 	}
@@ -304,13 +308,28 @@ func (s *SitePageService) SetPageThemes(t PageThemes) {
 	s.pageThemes = t
 }
 
-// RecomputeDiagnostics renders the page with the id and replaces its stored diagnostics.
-func (s *SitePageService) RecomputeDiagnostics(ctx context.Context, id uint) error {
+// lockDiagnostics locks the stored diagnostics of the page with the id and
+// returns the function that unlocks them.
+func (s *SitePageService) lockDiagnostics(id uint) (unlock func()) {
+	lock, _ := s.diagnosticLocks.LoadOrStore(id, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+// RecomputeDiagnostics renders the page with the id and replaces its stored
+// diagnostics. When the render fails, the page keeps them. A panic of the
+// render is returned as an error: in the background it would end the process.
+func (s *SitePageService) RecomputeDiagnostics(ctx context.Context, id uint) (err error) {
 	if s.diagnosticRepo == nil {
 		return nil
 	}
-	s.diagnosticMu.Lock()
-	defer s.diagnosticMu.Unlock()
+	defer s.lockDiagnostics(id)()
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("panic: %v\n%s", v, debug.Stack())
+		}
+	}()
 	page := s.repo.GetByID(id)
 	if page.ID == 0 {
 		return nil
@@ -318,39 +337,17 @@ func (s *SitePageService) RecomputeDiagnostics(ctx context.Context, id uint) err
 	return s.recomputeDiagnostics(ctx, page)
 }
 
-// RecomputeAllDiagnostics renders every page and replaces its stored diagnostics.
-func (s *SitePageService) RecomputeAllDiagnostics(ctx context.Context) error {
+// RecomputeAllDiagnostics renders every page and replaces its stored
+// diagnostics. A page that fails is logged and the others go on.
+func (s *SitePageService) RecomputeAllDiagnostics(ctx context.Context) {
 	if s.diagnosticRepo == nil {
-		return nil
+		return
 	}
-	s.diagnosticMu.Lock()
-	defer s.diagnosticMu.Unlock()
 	for _, page := range s.repo.GetAll() {
-		if err := s.recomputeDiagnostics(ctx, page); err != nil {
-			return err
+		if err := s.RecomputeDiagnostics(ctx, page.ID); err != nil {
+			log.Printf("recompute diagnostics of page %d: %v", page.ID, err)
 		}
 	}
-	return nil
-}
-
-// diagnosticsFilledKey is the option that records that FillDiagnosticsOnce has
-// filled the stored diagnostics.
-const diagnosticsFilledKey = "page_diagnostics_filled"
-
-// FillDiagnosticsOnce recomputes the stored diagnostics of every page on the
-// first launch that stores them, so that the errors of content saved before
-// show up in the list. Later calls change nothing.
-func (s *SitePageService) FillDiagnosticsOnce(ctx context.Context) error {
-	if s.diagnosticRepo == nil || s.optRepo == nil {
-		return nil
-	}
-	if s.optRepo.GetOptionByKey(diagnosticsFilledKey).ID != 0 {
-		return nil
-	}
-	if err := s.RecomputeAllDiagnostics(ctx); err != nil {
-		return err
-	}
-	return s.optRepo.SaveOption(diagnosticsFilledKey, "done")
 }
 
 // PublishedDiagnostics returns the stored diagnostics of the enabled pages.

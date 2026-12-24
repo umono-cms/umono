@@ -6,9 +6,10 @@ import (
 )
 
 // The baseline sets up the state of a database that v0.10 set up from
-// nothing: its schema, the 404 system page and the option that records that
-// the migration of the global parameter lines ran. A database of v0.10 is
-// already in this state, so the runtime only records the baseline there.
+// nothing: its schema, the 404 system page and the two options that record
+// that the migration of the global parameter lines and the first fill of the
+// page diagnostics ran. A database of v0.10 is already in this state, so the
+// runtime only records the baseline there.
 func init() {
 	register("v0.11.0/0-baseline", func(tx *sql.Tx) error {
 		// The statements that GORM wrote to the sqlite_master of an empty
@@ -49,9 +50,12 @@ func init() {
 			}
 		}
 
-		// v0.10 wrote the option before the page, so both have the ID 1.
-		if _, err := tx.Exec("INSERT INTO `options` (`key`,`value`) VALUES (?,?)", "migration_global_param_line", "done"); err != nil {
-			return err
+		// v0.10 wrote the options in this order. The runtime reads neither,
+		// but without them a new site would differ from an upgraded one.
+		for _, key := range []string{"migration_global_param_line", "page_diagnostics_filled"} {
+			if _, err := tx.Exec("INSERT INTO `options` (`key`,`value`) VALUES (?,?)", key, "done"); err != nil {
+				return err
+			}
 		}
 
 		// The 404 system page of v0.10 has no title and no content. The date
