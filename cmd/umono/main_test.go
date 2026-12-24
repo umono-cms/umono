@@ -24,7 +24,6 @@ func TestUpdateEnvFilePreservesUmonoSecret(t *testing.T) {
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("SESSION_DRIVER", "db")
 	t.Setenv("PORT", "8999")
-	t.Setenv("DSN", "umono.db")
 	t.Setenv("USERNAME", "new-admin")
 	t.Setenv("PASSWORD", "new-password")
 
@@ -334,7 +333,6 @@ func setCredentialEnv(t *testing.T, username, password, hashedUsername, hashedPa
 	t.Setenv("APP_ENV", "dev")
 	t.Setenv("SESSION_DRIVER", "db")
 	t.Setenv("PORT", "8999")
-	t.Setenv("DSN", "umono.db")
 	t.Setenv(credentials.UsernameEnvKey, username)
 	t.Setenv(credentials.PasswordEnvKey, password)
 	t.Setenv(credentials.HashedUsernameEnvKey, hashedUsername)
