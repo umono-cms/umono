@@ -11,7 +11,7 @@ import (
 func login(t *testing.T, store *session.Store) *http.Cookie {
 	t.Helper()
 
-	cookie, err := store.Login("", "admin")
+	cookie, err := store.Login("admin")
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
