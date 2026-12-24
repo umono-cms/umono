@@ -184,6 +184,18 @@ func TestUpdateAlertsNotices(t *testing.T) {
 			state: service.UpdateCheckState{Available: "1.0.0"},
 			want:  "",
 		},
+		{
+			name: "a stuck and unverified release installed by hand",
+			settings: func(s *service.UpdateSettings) {
+				s.ChecksEnabled = false
+			},
+			state: service.UpdateCheckState{
+				Available:         "0.11.2",
+				Blocked:           &service.UpdateBlocked{Version: "0.11.2", Stage: service.UpdateStageRollback, Reason: "crash"},
+				UnverifiedRelease: "0.11.2",
+			},
+			want: "",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, db := newAdminAPIUpdatesApp(t, "0.11.2")
