@@ -30,6 +30,20 @@ func newRestartTestApp(t *testing.T) (*umonoApp, *gorm.DB) {
 	return app, db
 }
 
+// localListener returns a listener on a free local port. It is closed when
+// the test ends.
+func localListener(t *testing.T) net.Listener {
+	t.Helper()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	t.Cleanup(func() { ln.Close() })
+
+	return ln
+}
+
 // freeAddr returns a local address that nothing listens on.
 func freeAddr(t *testing.T) string {
 	t.Helper()
@@ -43,21 +57,22 @@ func freeAddr(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// TestServeUntilRestartConfirmsTheUpdateWhenThePortListens: the update is
-// confirmed after the listener is open, and the server serves the port.
-func TestServeUntilRestartConfirmsTheUpdateWhenThePortListens(t *testing.T) {
+// TestServeUntilRestartConfirmsTheUpdate: the update is confirmed, and the
+// server answers on the listener it was given.
+func TestServeUntilRestartConfirmsTheUpdate(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	app, db := newRestartTestApp(t)
 
 	confirmed := make(chan struct{})
 
-	addr := freeAddr(t)
+	ln := localListener(t)
+	addr := ln.Addr().String()
 	srv := newServer(addr, app)
 
 	done := make(chan error, 1)
 	go func() {
-		done <- serveUntilRestart(srv, app, db, nil, func() error {
+		done <- serveUntilRestart(srv, ln, app, db, nil, func() error {
 			close(confirmed)
 			return nil
 		})
@@ -87,38 +102,6 @@ func TestServeUntilRestartConfirmsTheUpdateWhenThePortListens(t *testing.T) {
 	}
 }
 
-// TestServeUntilRestartDoesNotConfirmTheUpdateWhenThePortIsTaken: the
-// update is not confirmed when the port cannot be listened on, so that the
-// start is rolled back.
-func TestServeUntilRestartDoesNotConfirmTheUpdateWhenThePortIsTaken(t *testing.T) {
-	t.Chdir(t.TempDir())
-
-	app, db := newRestartTestApp(t)
-
-	// The port is taken by another listener.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer ln.Close()
-
-	confirmed := false
-
-	srv := newServer(ln.Addr().String(), app)
-
-	err = serveUntilRestart(srv, app, db, nil, func() error {
-		confirmed = true
-		return nil
-	})
-	if err == nil {
-		t.Fatal("serveUntilRestart returned nil, want the error of the listener")
-	}
-
-	if confirmed {
-		t.Error("the update was confirmed, want it to wait for the rollback")
-	}
-}
-
 // TestServeUntilRestartRunsWhenTheConfirmationFails: the site runs even
 // when the confirmation of the update fails.
 func TestServeUntilRestartRunsWhenTheConfirmationFails(t *testing.T) {
@@ -126,12 +109,13 @@ func TestServeUntilRestartRunsWhenTheConfirmationFails(t *testing.T) {
 
 	app, db := newRestartTestApp(t)
 
-	addr := freeAddr(t)
+	ln := localListener(t)
+	addr := ln.Addr().String()
 	srv := newServer(addr, app)
 
 	done := make(chan error, 1)
 	go func() {
-		done <- serveUntilRestart(srv, app, db, nil, func() error {
+		done <- serveUntilRestart(srv, ln, app, db, nil, func() error {
 			return errors.New("the marker cannot be removed")
 		})
 	}()

@@ -6,12 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +34,14 @@ const (
 	// startupMigrationsEnv holds the migrations of the helper, see
 	// startupTestMigrations.
 	startupMigrationsEnv = "UMONO_TEST_STARTUP_MIGRATIONS"
+
+	// startupPortWaitEnv holds the portWait of the helper as a duration,
+	// the one of Umono when it is not set.
+	startupPortWaitEnv = "UMONO_TEST_STARTUP_PORT_WAIT"
+
+	// startupContinueFile is the file in the project directory that the
+	// migration of the mode "wait" waits for.
+	startupContinueFile = "migration-continue"
 )
 
 // TestHelperStartupProcess runs the real main() of Umono in a project
@@ -61,6 +67,14 @@ func TestHelperStartupProcess(t *testing.T) {
 
 	runMigrations = startupTestMigrations(os.Getenv(startupMigrationsEnv))
 
+	if value := os.Getenv(startupPortWaitEnv); value != "" {
+		wait, err := time.ParseDuration(value)
+		if err != nil {
+			t.Fatalf("parse %s: %v", startupPortWaitEnv, err)
+		}
+		portWait = wait
+	}
+
 	log.Printf("helper %s started", umono.Version)
 
 	main()
@@ -75,6 +89,8 @@ func TestHelperStartupProcess(t *testing.T) {
 //	              database,
 //	"apply"      a migration that succeeds,
 //	"panic"      a migration that panics,
+//	"wait"       a migration that waits for the file startupContinueFile,
+//	             after the backup of the update,
 //	"hang"       a migration that hangs in a transaction, after the backup
 //	             of the update,
 //	"hang-before-backup" a migration that hangs in a transaction, before the
@@ -136,6 +152,22 @@ func startupTestMigrations(mode string) func(ctx context.Context, db *sql.DB, ba
 			}
 
 			panic("startup test")
+		}
+
+	case "wait":
+		return func(ctx context.Context, db *sql.DB, backup func(context.Context) error) error {
+			if err := startupTestBackup(ctx, backup); err != nil {
+				return err
+			}
+
+			log.Printf("in the migration")
+
+			for {
+				if _, err := os.Stat(startupContinueFile); err == nil {
+					return nil
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
 		}
 
 	case "hang":
@@ -741,24 +773,15 @@ func TestStartupRollsBackTheSecondOfTwoMigrations(t *testing.T) {
 	}
 }
 
-// TestStartupRollsBackWhenThePortFails: the port of the new version is
-// taken, so that the start fails before the site is served: the update is
-// rolled back and the previous version runs.
+// TestStartupRollsBackWhenThePortFails: the new version cannot listen on the
+// port for another reason than a port in use: the update is rolled back
+// before a migration runs, and the previous version runs.
 func TestStartupRollsBackWhenThePortFails(t *testing.T) {
 	dir := newStartupProject(t)
 
-	// The port is taken by another listener, for the whole test.
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	defer ln.Close()
-
-	port := strconv.Itoa(ln.Addr().(*net.TCPAddr).Port)
-
-	// The new version listens on the taken port. The script of the previous
-	// version sets PORT=0, so that the previous version serves the site.
-	cmd, out := startStartupHelper(t, dir, "0.11.3", "apply", "PORT="+port)
+	// The port is not valid. The script of the previous version sets PORT=0,
+	// so that the previous version serves the site.
+	cmd, out := startStartupHelper(t, dir, "0.11.3", "apply", "PORT=99999")
 
 	waitForOutput(t, out, "helper 0.11.2 started", "listening on")
 
@@ -771,8 +794,12 @@ func TestStartupRollsBackWhenThePortFails(t *testing.T) {
 	// that failed.
 	assertRolledBack(t, dir, out, service.UpdateReasonStartup, "listen tcp")
 
-	// The database of the backup is in place again: the table of the
-	// migration is gone.
+	// The port comes before the migrations: no backup was taken and the
+	// table of the migration was never created.
+	if _, err := os.Stat(filepath.Join(dir, service.UpdateBackupName)); !os.IsNotExist(err) {
+		t.Errorf("%s exists: %v\n%s", service.UpdateBackupName, err, out.String())
+	}
+
 	if hasStartupTable(t, dir) {
 		t.Errorf("the table startup_test exists\n%s", out.String())
 	}

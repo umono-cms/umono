@@ -5,6 +5,7 @@ package e2e
 import (
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,8 +103,9 @@ func run(m *testing.M) int {
 
 // startUmono starts binPath in tmp/<name>/ with a .env of the test
 // credentials, on a free port, with the extra environment env, and waits
-// until it listens. Its log is tmp/<name>.log. prepare, when not nil, runs on
-// the work directory before the start. stop stops the process.
+// until it answers a request: Umono takes its port before the other steps of
+// its start. Its log is tmp/<name>.log. prepare, when not nil, runs on the
+// work directory before the start. stop stops the process.
 func startUmono(binPath, tmp, name string, env []string, prepare func(workDir string) error) (url, logPath string, stop func(), err error) {
 	workDir := filepath.Join(tmp, name)
 	if err = os.Mkdir(workDir, 0o755); err != nil {
@@ -159,12 +161,12 @@ func startUmono(binPath, tmp, name string, env []string, prepare func(workDir st
 	}
 
 	url = fmt.Sprintf("http://127.0.0.1:%d", port)
-	addr := fmt.Sprintf("127.0.0.1:%d", port)
+	client := &http.Client{Timeout: 30 * time.Second}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		resp, err := client.Get(url + "/admin/login")
 		if err == nil {
-			conn.Close()
+			resp.Body.Close()
 			break
 		}
 		if time.Now().After(deadline) {

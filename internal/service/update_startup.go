@@ -212,8 +212,9 @@ type UpdateStartup struct {
 	restart func(binary string) error  // replaces the process with binary; returns only when it fails
 }
 
-// BeginUpdateStartup is the first step of every start of Umono, before any
-// other step. dir is the project directory, version the version of this
+// BeginUpdateStartup is the first step of a start of Umono after the port is
+// taken, before any other step. The port in hand means that no other process
+// runs the site. dir is the project directory, version the version of this
 // binary and restart replaces the process with a binary, see RollBack.
 //
 // It reads the marker .update-pending of the directory and sees what the
@@ -336,10 +337,10 @@ func (s *UpdateStartup) BackupTaken() error {
 	return nil
 }
 
-// Confirm confirms the update when the port listens: it removes
-// .update-pending, and .update-rolled-back when the version of the record is
-// the confirmed version or older. It does nothing when no update waits for
-// the start.
+// Confirm confirms the update when every step of the start is done: it
+// removes .update-pending, and .update-rolled-back when the version of the
+// record is the confirmed version or older. It does nothing when no update
+// waits for the start.
 func (s *UpdateStartup) Confirm() error {
 	if s.marker == nil {
 		return nil
