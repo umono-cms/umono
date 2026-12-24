@@ -3,9 +3,9 @@
 // modernc.org/sqlite, SQLite translated to Go, instead of mattn/go-sqlite3,
 // which compiles SQLite with CGO.
 //
-// gorm.io/driver/sqlite imports mattn/go-sqlite3 even when it is given
-// another driver, and GORM v1.31.0 and later require both of them in their
-// go.mod. Neither can be used without mattn/go-sqlite3 in the module graph.
+// gorm.io/driver/sqlite is not used because it imports mattn/go-sqlite3 even
+// when it is given another driver, and so brings it into the build. A test
+// checks that no package and no test of Umono depends on mattn/go-sqlite3.
 //
 // The copy differs from upstream in three places:
 //   - The database/sql driver is modernc.org/sqlite, registered as "sqlite"
