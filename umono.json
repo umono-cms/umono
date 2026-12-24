@@ -7,5 +7,6 @@
   },
   "min_cli_version": "0.6.0",
   "theme_api_current": 2,
-  "theme_api_min": 1
+  "theme_api_min": 1,
+  "version": "0.11.0"
 }
