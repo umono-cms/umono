@@ -52,16 +52,11 @@ func newStore(storage storage, secure bool) *Store {
 	return &Store{storage: storage, secure: secure, now: time.Now}
 }
 
-// Login starts a session of username and returns its cookie. The session
-// gets a new ID, and the session of previous, the ID the request came with,
-// ends. Expired sessions are deleted.
-func (s *Store) Login(previous, username string) (*http.Cookie, error) {
+// Login starts a session of username with a new ID and returns its cookie.
+// The other sessions stay: each ends with its logout or when it expires.
+// Expired sessions are deleted.
+func (s *Store) Login(username string) (*http.Cookie, error) {
 	now := s.now()
-	if previous != "" {
-		if err := s.storage.delete(previous); err != nil {
-			return nil, err
-		}
-	}
 	if err := s.storage.deleteExpired(now); err != nil {
 		return nil, err
 	}

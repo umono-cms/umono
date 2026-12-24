@@ -37,7 +37,7 @@ func (h *authHandler) Login(w http.ResponseWriter, r *http.Request) error {
 		return render(w, r, "partials/invalid-credentials", nil)
 	}
 
-	cookie, err := h.store.Login(SessionID(r), username)
+	cookie, err := h.store.Login(username)
 	if err != nil {
 		return err
 	}

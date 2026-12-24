@@ -11,7 +11,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func TestLoginRegeneratesSessionID(t *testing.T) {
+func TestLoginGivesANewSessionID(t *testing.T) {
 	setAuthEnv(t, "admin", "secret")
 
 	store := session.NewMemoryStore(false)
@@ -33,14 +33,11 @@ func TestLoginRegeneratesSessionID(t *testing.T) {
 	newCookie := findCookie(t, resp.Cookies(), "session_id")
 	newID := newCookie.Value
 	if newID == oldID {
-		t.Fatal("expected login to regenerate session id")
+		t.Fatal("expected login to give a new session id")
 	}
 
-	if _, ok, err := store.Username(oldID); err != nil || ok {
-		t.Fatalf("expected old session id to be ended, ok = %v, err = %v", ok, err)
-	}
 	if got, ok, err := store.Username(newID); err != nil || !ok || got != "admin" {
-		t.Fatalf("expected regenerated session id to be saved, got %q, ok = %v, err = %v", got, ok, err)
+		t.Fatalf("expected the new session id to be saved, got %q, ok = %v, err = %v", got, ok, err)
 	}
 }
 
@@ -161,7 +158,7 @@ func setAuthEnv(t *testing.T, username, password string) {
 func seedSession(t *testing.T, store *session.Store) *http.Cookie {
 	t.Helper()
 
-	cookie, err := store.Login("", "admin")
+	cookie, err := store.Login("admin")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -46,9 +46,6 @@ func TestLoginGivesANewSessionID(t *testing.T) {
 	if second == first {
 		t.Fatal("the login kept the session ID the request came with")
 	}
-	if got := adminRedirect(t, app, first); got != "/admin/login" {
-		t.Errorf("GET /admin with the old cookie: redirected to %q, want /admin/login", got)
-	}
 	if got := adminRedirect(t, app, second); got == "/admin/login" {
 		t.Error("GET /admin with the new cookie: redirected to /admin/login, want the admin")
 	}

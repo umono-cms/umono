@@ -29,11 +29,11 @@ func stores(t *testing.T, secure bool) map[string]*Store {
 func TestLoginGivesANewID(t *testing.T) {
 	for name, store := range stores(t, false) {
 		t.Run(name, func(t *testing.T) {
-			first, err := store.Login("", "admin")
+			first, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("first login: %v", err)
 			}
-			second, err := store.Login(first.Value, "admin")
+			second, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("second login: %v", err)
 			}
@@ -44,11 +44,10 @@ func TestLoginGivesANewID(t *testing.T) {
 			if len(second.Value) != 64 {
 				t.Errorf("ID %q has %d characters, want the 64 hex characters of 256 bits", second.Value, len(second.Value))
 			}
-			if _, ok, err := store.Username(first.Value); err != nil || ok {
-				t.Errorf("session of the first login: ok = %v, err = %v, want it ended", ok, err)
-			}
-			if got, ok, err := store.Username(second.Value); err != nil || !ok || got != "admin" {
-				t.Errorf("session of the second login: %q, ok = %v, err = %v, want admin", got, ok, err)
+			for _, cookie := range []*http.Cookie{first, second} {
+				if got, ok, err := store.Username(cookie.Value); err != nil || !ok || got != "admin" {
+					t.Errorf("session %s: %q, ok = %v, err = %v, want admin", cookie.Value, got, ok, err)
+				}
 			}
 		})
 	}
@@ -61,7 +60,7 @@ func TestSessionEndsLifetimeAfterLogin(t *testing.T) {
 			now := start
 			store.now = func() time.Time { return now }
 
-			cookie, err := store.Login("", "admin")
+			cookie, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("login: %v", err)
 			}
@@ -85,7 +84,7 @@ func TestSessionEndsLifetimeAfterLogin(t *testing.T) {
 func TestLogoutEndsTheSession(t *testing.T) {
 	for name, store := range stores(t, false) {
 		t.Run(name, func(t *testing.T) {
-			cookie, err := store.Login("", "admin")
+			cookie, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("login: %v", err)
 			}
@@ -107,7 +106,7 @@ func TestLogoutEndsTheSession(t *testing.T) {
 func TestCookie(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		for name, store := range stores(t, secure) {
-			cookie, err := store.Login("", "admin")
+			cookie, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("%s, secure %v: login: %v", name, secure, err)
 			}
@@ -135,12 +134,12 @@ func TestExpiredSessionsAreDeleted(t *testing.T) {
 			now := start
 			store.now = func() time.Time { return now }
 
-			old, err := store.Login("", "admin")
+			old, err := store.Login("admin")
 			if err != nil {
 				t.Fatalf("first login: %v", err)
 			}
 			now = start.Add(Lifetime)
-			if _, err := store.Login("", "admin"); err != nil {
+			if _, err := store.Login("admin"); err != nil {
 				t.Fatalf("second login: %v", err)
 			}
 
@@ -206,7 +205,7 @@ func TestDBStoreOpensAnOldDatabase(t *testing.T) {
 		t.Errorf("expired old record: ok = %v, err = %v, want it deleted", ok, err)
 	}
 
-	cookie, err := store.Login(live, "admin")
+	cookie, err := store.Login("admin")
 	if err != nil {
 		t.Fatalf("login: %v", err)
 	}
