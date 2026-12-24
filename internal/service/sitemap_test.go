@@ -28,7 +28,7 @@ func TestSitePageServiceSitemap(t *testing.T) {
 		}
 	}
 
-	svc := NewSitePageService(repository.NewSitePageRepository(db), nil, nil)
+	svc := NewSitePageService(repository.NewSitePageRepository(db), nil)
 
 	out, err := svc.Sitemap("https://example.com")
 	if err != nil {

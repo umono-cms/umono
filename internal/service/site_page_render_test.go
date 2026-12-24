@@ -29,7 +29,7 @@ func newRenderTestServices(t *testing.T) (*SitePageService, *ThemeService, *gorm
 		t.Fatalf("new content compiler: %v", err)
 	}
 
-	sps := NewSitePageService(repository.NewSitePageRepository(db), repository.NewOptionRepository(db), cc)
+	sps := NewSitePageService(repository.NewSitePageRepository(db), cc)
 	sps.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
 
 	themes := NewThemeService(writeTestTheme(t), t.TempDir(), NewContractService(repository.NewContractRepository(db)), repository.NewThemeRepository(db), &fakeRegistry{})

@@ -27,7 +27,7 @@ func newSitemapTestApp(t *testing.T) (*http.ServeMux, *gorm.DB, *service.OptionS
 
 	optionRepo := repository.NewOptionRepository(db)
 	optionService := service.NewOptionService(optionRepo, nil)
-	h := NewSiteHandler(service.NewSitePageService(repository.NewSitePageRepository(db), optionRepo, nil), optionService, stubFaviconSource{}, "")
+	h := NewSiteHandler(service.NewSitePageService(repository.NewSitePageRepository(db), nil), optionService, stubFaviconSource{}, "")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /sitemap.xml", h.RenderSitemap)

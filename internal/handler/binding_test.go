@@ -62,8 +62,7 @@ func newBindingTestApp(t *testing.T) (http.Handler, *gorm.DB, models.Contract) {
 		t.Fatalf("service.NewContentCompiler() error = %v", err)
 	}
 
-	optionRepo := repository.NewOptionRepository(db)
-	sps := service.NewSitePageService(repository.NewSitePageRepository(db), optionRepo, cc)
+	sps := service.NewSitePageService(repository.NewSitePageRepository(db), cc)
 	sps.SetPageDiagnosticRepository(repository.NewPageDiagnosticRepository(db))
 
 	cs := service.NewComponentService(repository.NewComponentRepository(db))
