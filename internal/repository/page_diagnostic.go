@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"slices"
+
 	"github.com/umono-cms/umono/internal/models"
 	"gorm.io/gorm"
 )
@@ -15,7 +17,19 @@ func NewPageDiagnosticRepository(db *gorm.DB) *PageDiagnosticRepository {
 	}
 }
 
+// Replace stores items as the diagnostics of the page. It writes nothing when
+// the page already has these diagnostics, so the rows keep their ids.
 func (r *PageDiagnosticRepository) Replace(pageID uint, items []models.PageDiagnostic) error {
+	var stored []models.PageDiagnostic
+	if err := r.db.Where("page_id = ?", pageID).Order("id ASC").Find(&stored).Error; err != nil {
+		return err
+	}
+	if slices.EqualFunc(stored, items, func(a, b models.PageDiagnostic) bool {
+		return a.Code == b.Code && a.Message == b.Message && a.Source == b.Source
+	}) {
+		return nil
+	}
+
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("page_id = ?", pageID).Delete(&models.PageDiagnostic{}).Error; err != nil {
 			return err
