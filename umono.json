@@ -5,7 +5,7 @@
     "v0.11.0/2-applied-updates": "dbf58faab669554083d15dac42f58abfc67ea02149f4e4a00ebd1095ccbd887c",
     "v0.11.0/3-admin-api-tokens": "2c1a460266e447a50bfeeb10744f8ccfc895ee4d887474cd348591c302450b16"
   },
-  "min_cli_version": "0.4.0",
+  "min_cli_version": "0.6.0",
   "theme_api_current": 2,
   "theme_api_min": 1
 }
