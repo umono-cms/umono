@@ -740,7 +740,8 @@ func TestCheckWritesOnlyTheReportToStdout(t *testing.T) {
 }
 
 // The binary runs the check mode with the check argument: it writes the
-// report to stdout, needs no secret and writes no .env file.
+// report to stdout, needs no secret and writes no .env file. The check takes
+// no port.
 func TestCheckArgument(t *testing.T) {
 	if testing.Short() {
 		t.Skip("the test builds the binary")
@@ -773,6 +774,9 @@ func TestCheckArgument(t *testing.T) {
 		}
 		env = append(env, kv)
 	}
+
+	// The running site uses the port: the check does not take it.
+	env = append(env, "PORT="+portOf(localListener(t)))
 
 	cmd := exec.Command(bin, "check")
 	cmd.Dir = dir

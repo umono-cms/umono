@@ -47,6 +47,27 @@ func main() {
 	// new binary with it.
 	startEnv := os.Environ()
 
+	// .env holds the port, so it is read first. It is not changed before
+	// the port is taken. Without it the port is not known, so an update that
+	// waits for this start is not rolled back either.
+	if err := godotenv.Load(); err != nil {
+		panic("Error loading .env file!")
+	}
+
+	// The port is taken before .update-pending, the database or any other
+	// file is touched, and it is kept until the process ends. A free port
+	// means that the old process has stopped. With a port in use Umono
+	// changes nothing and does not roll back: the old process may still
+	// write to the database, and the previous binary could not take the port
+	// either. Requests that come during the start wait for its end.
+	port := portFromEnv()
+	ln, listenErr := takePort(port)
+	var inUse *portInUseError
+	if errors.As(listenErr, &inUse) {
+		fmt.Fprintln(os.Stderr, inUse)
+		os.Exit(1)
+	}
+
 	var db *gorm.DB
 	startup, err := service.BeginUpdateStartup(".", umono.Version, func(binary string) error {
 		return syscall.Exec(binary, os.Args, startEnv)
@@ -72,9 +93,11 @@ func main() {
 		log.Fatalf("update: roll back: %v", startup.RollBack(reason, detail))
 	}
 
-	if err := godotenv.Load(); err != nil {
-		failStartup(err)
-		panic("Error loading .env file!")
+	// Any other error of the port is a failed step of the start: the
+	// previous binary may be able to take the port.
+	if listenErr != nil {
+		failStartup(listenErr)
+		log.Fatal(listenErr)
 	}
 
 	umonoSecret, err := newUmonoSecretFromEnv()
@@ -125,12 +148,7 @@ func main() {
 		log.Printf("update: %v", err)
 	}
 
-	port := ":8999"
-	if envPort := os.Getenv("PORT"); envPort != "" {
-		port = ":" + envPort
-	}
-
-	srv := newServer(port, app)
+	srv := newServer(":"+port, app)
 
 	// confirm confirms the update that waits for this start and records it
 	// in the history of the updates.
@@ -145,7 +163,7 @@ func main() {
 		return app.updateStatus.RecordApplied(version)
 	}
 
-	err = serveUntilRestart(srv, app, db, startEnv, confirm)
+	err = serveUntilRestart(srv, ln, app, db, startEnv, confirm)
 	failStartup(err)
 	log.Fatal(err)
 }
