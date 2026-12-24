@@ -69,10 +69,12 @@ type UpdateStatus struct {
 	// Available is the latest release that the update checks found, as
 	// 0.11.3, "" when they found none.
 	Available string
-	// Blocked is the update that is not applied, nil when none is blocked.
+	// Blocked is the update that is not applied, nil when none is blocked
+	// or when the installed version is that version or a newer one.
 	Blocked *UpdateBlocked
 	// UnverifiedRelease is the release that is not applied because its
-	// signature is missing or does not verify, "" for none.
+	// signature is missing or does not verify, "" for none or when the
+	// installed version is that release or a newer one.
 	UnverifiedRelease string
 	// MinorSupported reports whether the installed minor is the one that
 	// gets the updates. It is false when a newer minor of the same major is
@@ -153,6 +155,18 @@ func (s *UpdateStatusService) Status() (UpdateStatus, error) {
 		status.Installed = installed.String()
 	} else {
 		status.Installed = DevelopmentBuildVersion
+	}
+
+	// The stored state may be older than the installed version: a release
+	// installed by hand does not wait for the next round of the checks,
+	// which may be off.
+	if ok {
+		if state.Blocked != nil && installed.covers(state.Blocked.Version) {
+			status.Blocked = nil
+		}
+		if installed.covers(state.UnverifiedRelease) {
+			status.UnverifiedRelease = ""
+		}
 	}
 
 	if ok {

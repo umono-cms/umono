@@ -441,6 +441,137 @@ func TestUpdateStatusReasons(t *testing.T) {
 	}
 }
 
+// TestUpdateStatusOfAnInstalledRelease: a blocked update and an unverified
+// release are shown only while the installed version is older, also when the
+// update checks are off. The stored state does not change.
+func TestUpdateStatusOfAnInstalledRelease(t *testing.T) {
+	both := []string{UpdateAttentionBlocked, UpdateAttentionUnverifiedRelease}
+
+	for _, tc := range []struct {
+		installed string
+		want      []string
+	}{
+		{installed: "0.11.2", want: both},
+		{installed: "0.10.9", want: both},
+		{installed: "0.11.3", want: []string{}},
+		{installed: "v0.11.3", want: []string{}},
+		{installed: "0.11.10", want: []string{}},
+		{installed: "0.12.0", want: []string{}},
+		{installed: "1.0.0", want: []string{}},
+	} {
+		t.Run(tc.installed, func(t *testing.T) {
+			status, checks, _ := newUpdateStatusTestService(t, tc.installed, false)
+
+			settings := DefaultUpdateSettings()
+			settings.ChecksEnabled = false
+			if err := checks.options.SaveUpdateSettings(settings); err != nil {
+				t.Fatalf("SaveUpdateSettings: %v", err)
+			}
+
+			blocked := UpdateBlocked{Version: "0.11.3", Stage: UpdateStageCheck, Reason: "theme", Detail: "d"}
+			state := UpdateCheckState{Blocked: &blocked, UnverifiedRelease: "0.11.3"}
+			saveUpdateCheckState(t, checks, state)
+
+			got := mustStatus(t, status)
+
+			if !reflect.DeepEqual(got.Reasons, tc.want) {
+				t.Errorf("Reasons = %v, want %v", got.Reasons, tc.want)
+			}
+			if want := len(tc.want) > 0; got.Attention != want {
+				t.Errorf("Attention = %t, want %t", got.Attention, want)
+			}
+
+			if len(tc.want) > 0 {
+				if got.Blocked == nil || *got.Blocked != blocked {
+					t.Errorf("Blocked = %+v, want %+v", got.Blocked, blocked)
+				}
+				if got.UnverifiedRelease != "0.11.3" {
+					t.Errorf("UnverifiedRelease = %q, want %q", got.UnverifiedRelease, "0.11.3")
+				}
+			} else {
+				if got.Blocked != nil {
+					t.Errorf("Blocked = %+v, want nil", got.Blocked)
+				}
+				if got.UnverifiedRelease != "" {
+					t.Errorf("UnverifiedRelease = %q, want none", got.UnverifiedRelease)
+				}
+			}
+
+			if stored := checks.State(); !reflect.DeepEqual(stored, state) {
+				t.Errorf("the stored state is %+v, want %+v", stored, state)
+			}
+		})
+	}
+}
+
+// TestUpdateStatusAfterARolledBackReleaseIsInstalled: the admin installs the
+// release that was rolled back while the update checks are off. The warning
+// stays until the new version runs, with umono upgrade and also when only the
+// binary is replaced and nothing confirms the update.
+func TestUpdateStatusAfterARolledBackReleaseIsInstalled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		upgrade bool
+		waiting []string
+	}{
+		{"umono upgrade", true, []string{UpdateAttentionBlocked, UpdateAttentionRestartPending}},
+		{"another binary", false, []string{UpdateAttentionBlocked}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			old, checks, _ := newUpdateStatusTestService(t, "0.11.2", false)
+			dir := old.projectDir
+			checks.projectDir = dir
+
+			settings := DefaultUpdateSettings()
+			settings.ChecksEnabled = false
+			if err := checks.options.SaveUpdateSettings(settings); err != nil {
+				t.Fatalf("SaveUpdateSettings: %v", err)
+			}
+
+			// The previous version starts after the rollback.
+			if err := writeRolledBack(dir, rolledBackRecord{Version: "0.11.3", Reason: UpdateReasonCrash, Detail: "d"}); err != nil {
+				t.Fatalf("writeRolledBack: %v", err)
+			}
+			if err := checks.RecordRolledBack(); err != nil {
+				t.Fatalf("RecordRolledBack: %v", err)
+			}
+
+			// The release is on the disk, the previous version still runs.
+			if tc.upgrade {
+				writePendingMarker(t, dir, `{"version":"0.11.3"}`)
+			}
+			if got := mustStatus(t, old); !reflect.DeepEqual(got.Reasons, tc.waiting) {
+				t.Errorf("Reasons before the restart = %v, want %v", got.Reasons, tc.waiting)
+			}
+
+			// The site starts again with the release, in the order of main.
+			startup, err := BeginUpdateStartup(dir, "0.11.3", func(string) error { return nil })
+			if err != nil {
+				t.Fatalf("BeginUpdateStartup: %v", err)
+			}
+			checks = NewUpdateCheckService(checks.repo, checks.options, "0.11.3", false, LatestReleaseURL, trust.Release())
+			checks.projectDir = dir
+			if err := checks.RecordRolledBack(); err != nil {
+				t.Fatalf("RecordRolledBack: %v", err)
+			}
+			if err := startup.Confirm(); err != nil {
+				t.Fatalf("Confirm: %v", err)
+			}
+
+			status := NewUpdateStatusService(checks, checks.options, old.history, "0.11.3", false)
+			status.projectDir = dir
+
+			got := mustStatus(t, status)
+			if got.Blocked != nil {
+				t.Errorf("Blocked = %+v, want nil", got.Blocked)
+			}
+			if got.Attention {
+				t.Errorf("Attention = true with %v, want false", got.Reasons)
+			}
+		})
+	}
+}
+
 // TestUpdateStatusHistory: the history of the applied updates holds every
 // applied update, the newest first.
 func TestUpdateStatusHistory(t *testing.T) {

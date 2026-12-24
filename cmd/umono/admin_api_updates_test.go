@@ -364,6 +364,20 @@ func TestAdminAPIUpdatesAnswer(t *testing.T) {
 			state: service.UpdateCheckState{LastCheck: ok, Available: "0.11.2"},
 			want:  `{"attention":false,"reasons":[],"checks_enabled":false,"installed":"0.11.2","available":"0.11.2","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
 		},
+		{
+			name:    "a stuck and unverified release installed by hand",
+			version: "0.11.3",
+			settings: func(s *service.UpdateSettings) {
+				s.ChecksEnabled = false
+			},
+			state: service.UpdateCheckState{
+				LastCheck:         ok,
+				Available:         "0.11.3",
+				Blocked:           &service.UpdateBlocked{Version: "0.11.3", Stage: service.UpdateStageRollback, Reason: "crash", Detail: "d"},
+				UnverifiedRelease: "0.11.3",
+			},
+			want: `{"attention":false,"reasons":[],"checks_enabled":false,"installed":"0.11.3","available":"0.11.3","minor_supported":true,"last_check":{"at":"2026-11-28T09:00:00Z","host":"api.github.com","ok":true},"history":[]}`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, db := newAdminAPIUpdatesApp(t, tc.version)

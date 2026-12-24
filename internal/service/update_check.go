@@ -57,6 +57,13 @@ func (v ReleaseVersion) less(o ReleaseVersion) bool {
 	return v.Patch < o.Patch
 }
 
+// covers reports whether version is v or an older release. It is false for a
+// version that is not a release version.
+func (v ReleaseVersion) covers(version string) bool {
+	other, ok := ParseReleaseVersion(version)
+	return ok && !v.less(other)
+}
+
 // IsDevelopmentBuild reports whether version is not a release version, that
 // is whether ParseReleaseVersion does not accept it. A development build does
 // not check for updates.
