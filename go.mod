@@ -14,7 +14,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/joho/godotenv v1.5.1
 	github.com/mxschmitt/playwright-go v0.6201.1
-	github.com/umono-cms/compono v0.8.0
+	github.com/umono-cms/compono v0.8.1
 	github.com/umono-cms/crypto v0.1.0
 	github.com/umono-cms/themecore v0.3.0
 	github.com/umono-cms/trust v0.1.0
