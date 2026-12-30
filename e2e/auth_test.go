@@ -34,7 +34,9 @@ func TestLoginRejectsWrongPassword(t *testing.T) {
 
 func TestLoginAndLogout(t *testing.T) {
 	p := newPage(t)
-	p.login()
+	// The logout ends the session, so this test cannot use the session that
+	// login shares between the tests.
+	p.signIn()
 	if err := expect.Locator(p.Locator("#logout-button")).ToBeVisible(); err != nil {
 		t.Fatalf("assert logout button visible: %v", err)
 	}
