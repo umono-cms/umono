@@ -94,6 +94,11 @@ func viewData(r *http.Request, data map[string]any) map[string]any {
 // render renders the view name with the values every view gets and data,
 // wrapped in layouts, and answers with it as HTML.
 func render(w http.ResponseWriter, r *http.Request, name string, data map[string]any, layouts ...string) error {
+	return renderStatus(w, r, http.StatusOK, name, data, layouts...)
+}
+
+// renderStatus is render with the status code code.
+func renderStatus(w http.ResponseWriter, r *http.Request, code int, name string, data map[string]any, layouts ...string) error {
 	templates, err := views()
 	if err != nil {
 		return err
@@ -103,7 +108,7 @@ func render(w http.ResponseWriter, r *http.Request, name string, data map[string
 		return err
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	send(w, http.StatusOK, buf.Bytes())
+	send(w, code, buf.Bytes())
 	return nil
 }
 

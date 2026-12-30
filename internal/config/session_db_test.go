@@ -52,7 +52,7 @@ func TestNewSessionStoreOpensTheExistingSessionDatabase(t *testing.T) {
 	if _, ok, err := store.Username("session-id"); err != nil || ok {
 		t.Errorf("session Fiber wrote: ok = %v, err = %v, want none and no error", ok, err)
 	}
-	cookie := login(t, store)
+	cookie := startSession(t, store)
 	if err := store.Close(); err != nil {
 		t.Fatalf("close the store: %v", err)
 	}

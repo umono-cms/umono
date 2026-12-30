@@ -50,7 +50,7 @@ func newUpdateCheckApp(t *testing.T, version, devRoot string) (*umonoApp, *atomi
 		t.Fatalf("open db: %v", err)
 	}
 
-	secret := newTestSecret(t)
+	keys := newTestKeys(t)
 
 	oldVersion := umono.Version
 	umono.Version = version
@@ -79,7 +79,7 @@ func newUpdateCheckApp(t *testing.T, version, devRoot string) (*umonoApp, *atomi
 		log.SetOutput(os.Stderr)
 	})
 
-	app, err := newApp(db, secret, devRoot, theme.RegistryURL)
+	app, err := newApp(db, keys, devRoot, theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
