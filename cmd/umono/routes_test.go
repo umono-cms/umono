@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono/internal/credentials"
 	"github.com/umono-cms/umono/internal/models"
 	"github.com/umono-cms/umono/internal/sqlite"
@@ -47,9 +46,9 @@ func newTestApp(t *testing.T) (*umonoApp, *gorm.DB) {
 		t.Fatalf("open db: %v", err)
 	}
 
-	secret := newTestSecret(t)
+	keys := newTestKeys(t)
 
-	app, err := newApp(db, secret, "", theme.RegistryURL)
+	app, err := newApp(db, keys, "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
@@ -57,21 +56,16 @@ func newTestApp(t *testing.T) (*umonoApp, *gorm.DB) {
 	return app, db
 }
 
-// newTestSecret returns the secret of the test umono key.
-func newTestSecret(t *testing.T) *umonocrypto.Secret {
+// newTestKeys returns the keys of the test UMONO_SECRET.
+func newTestKeys(t *testing.T) umonoKeys {
 	t.Helper()
 
-	key, err := umonocrypto.ParseHexString(testUmonoSecret)
+	keys, err := newUmonoKeys(testUmonoSecret)
 	if err != nil {
-		t.Fatalf("parse hex: %v", err)
+		t.Fatalf("new keys: %v", err)
 	}
 
-	secret, err := umonocrypto.New(key, []byte("umono-secrets"))
-	if err != nil {
-		t.Fatalf("new secret: %v", err)
-	}
-
-	return secret
+	return keys
 }
 
 // The favicon table comes with the migrations at startup.
@@ -117,7 +111,7 @@ func TestFaviconRouteServesTheFaviconLoadedAtStartup(t *testing.T) {
 		t.Fatalf("create favicon: %v", result.Error)
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
@@ -218,7 +212,7 @@ func TestTemplatesLinkTheFavicon(t *testing.T) {
 		t.Fatalf("create favicon: %v", result.Error)
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}

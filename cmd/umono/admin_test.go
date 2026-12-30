@@ -70,7 +70,7 @@ func newAdminApp(t *testing.T, language string) (*umonoApp, map[string]string) {
 func rebuildApp(t *testing.T, db *gorm.DB) *umonoApp {
 	t.Helper()
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}

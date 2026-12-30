@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/hkdf"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -100,7 +103,7 @@ func main() {
 		log.Fatal(listenErr)
 	}
 
-	umonoSecret, err := newUmonoSecretFromEnv()
+	keys, err := newUmonoKeysFromEnv()
 	if err != nil {
 		failStartup(err)
 		fmt.Fprintln(os.Stderr, err)
@@ -133,7 +136,7 @@ func main() {
 		log.Fatal("db err", err)
 	}
 
-	app, err := newAppWith(db, umonoSecret, devRoot, registryURL, startupOptions{
+	app, err := newAppWith(db, keys, devRoot, registryURL, startupOptions{
 		backup: func(ctx context.Context) error {
 			return takeUpdateBackup(ctx, startup)
 		},
@@ -217,19 +220,51 @@ func registryURLFromEnv() (string, error) {
 	return theme.ParseRegistryURL(v)
 }
 
-func newUmonoSecretFromEnv() (*umonocrypto.Secret, error) {
+// umonoKeys are the keys that Umono derives from UMONO_SECRET, one for each
+// use.
+type umonoKeys struct {
+	// secrets encrypts the secrets in the database.
+	secrets *umonocrypto.Secret
+	// browsers signs the cookies that recognize the browsers that have
+	// signed in.
+	browsers []byte
+}
+
+// newUmonoKeys derives the keys from secret, the value of UMONO_SECRET.
+func newUmonoKeys(secret string) (umonoKeys, error) {
+	key, err := umonocrypto.ParseHexString(secret)
+	if err != nil {
+		return umonoKeys{}, err
+	}
+
+	secrets, err := umonocrypto.New(key, []byte("umono-secrets"))
+	if err != nil {
+		return umonoKeys{}, err
+	}
+
+	decoded, err := hex.DecodeString(secret)
+	if err != nil {
+		return umonoKeys{}, err
+	}
+
+	browsers, err := hkdf.Key(sha256.New, decoded, nil, "umono-known-browsers", sha256.Size)
+	if err != nil {
+		return umonoKeys{}, err
+	}
+
+	return umonoKeys{secrets: secrets, browsers: browsers}, nil
+}
+
+// newUmonoKeysFromEnv derives the keys from UMONO_SECRET and removes it from
+// the environment.
+func newUmonoKeysFromEnv() (umonoKeys, error) {
 	secretValue := strings.TrimSpace(os.Getenv("UMONO_SECRET"))
 	if secretValue == "" {
-		return nil, errUmonoSecretNotSet
+		return umonoKeys{}, errUmonoSecretNotSet
 	}
 	defer os.Unsetenv("UMONO_SECRET")
 
-	key, err := umonocrypto.ParseHexString(secretValue)
-	if err != nil {
-		return nil, err
-	}
-
-	return umonocrypto.New(key, []byte("umono-secrets"))
+	return newUmonoKeys(secretValue)
 }
 
 // updateEnvFile clears the plaintext credentials in the .env file and writes

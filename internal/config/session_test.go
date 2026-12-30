@@ -7,8 +7,8 @@ import (
 	"github.com/umono-cms/umono/internal/session"
 )
 
-// login starts a session of admin in store and returns its cookie.
-func login(t *testing.T, store *session.Store) *http.Cookie {
+// startSession starts a session of admin in store and returns its cookie.
+func startSession(t *testing.T, store *session.Store) *http.Cookie {
 	t.Helper()
 
 	cookie, err := store.Login("admin")
@@ -26,7 +26,7 @@ func TestNewSessionStoreCookieSecurity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
 	}
-	cookie := login(t, store)
+	cookie := startSession(t, store)
 
 	if !cookie.HttpOnly {
 		t.Fatal("expected session cookie to be HTTP-only")
@@ -51,7 +51,7 @@ func TestNewSessionStoreCookieSecureInProd(t *testing.T) {
 		t.Fatalf("NewSessionStore: %v", err)
 	}
 
-	if !login(t, store).Secure {
+	if !startSession(t, store).Secure {
 		t.Fatal("expected session cookie secure to be true in prod")
 	}
 }
@@ -66,7 +66,7 @@ func TestNewSessionStoreKeepsTheSessionsInMemory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSessionStore: %v", err)
 	}
-	cookie := login(t, store)
+	cookie := startSession(t, store)
 	if _, ok, err := store.Username(cookie.Value); err != nil || !ok {
 		t.Fatalf("session: ok = %v, err = %v, want it", ok, err)
 	}

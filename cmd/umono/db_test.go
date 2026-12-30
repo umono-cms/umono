@@ -59,7 +59,7 @@ func TestOpenDBLogsNoErrorsInTheFirstMinutesOfANewProject(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}
@@ -251,7 +251,7 @@ func TestNewAppRefusesADatabaseNewerThanTheBinary(t *testing.T) {
 		t.Fatalf("insert the future migration: %v", err)
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err == nil {
 		t.Fatal("new app: want an error")
 	}
@@ -300,7 +300,7 @@ func TestNewAppSetsUpAnEmptyDatabase(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 
-	if _, err := newApp(db, newTestSecret(t), "", theme.RegistryURL); err != nil {
+	if _, err := newApp(db, newTestKeys(t), "", theme.RegistryURL); err != nil {
 		t.Fatalf("new app: %v", err)
 	}
 
@@ -352,7 +352,7 @@ func TestNewAppRefusesADatabaseBeforeV010(t *testing.T) {
 		}
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err == nil {
 		t.Fatal("new app: want an error")
 	}

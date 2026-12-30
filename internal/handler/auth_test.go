@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/umono-cms/umono/internal/login"
 	"github.com/umono-cms/umono/internal/session"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -15,7 +16,7 @@ func TestLoginGivesANewSessionID(t *testing.T) {
 	setAuthEnv(t, "admin", "secret")
 
 	store := session.NewMemoryStore(false)
-	auth := NewAuthHandler(store)
+	auth := NewAuthHandler(store, login.NewBrowsers([]byte("key"), false))
 	app := Func(auth.Login)
 
 	oldCookie := seedSession(t, store)
@@ -59,7 +60,7 @@ func TestLoginRejectsUnusableCredentialHashes(t *testing.T) {
 			t.Setenv("HASHED_PASSWORD", tc.hashedPassword)
 
 			store := session.NewMemoryStore(false)
-			auth := NewAuthHandler(store)
+			auth := NewAuthHandler(store, login.NewBrowsers([]byte("key"), false))
 			app := Func(auth.Login)
 
 			body := "username=" + tc.username + "&password=" + tc.password
@@ -93,7 +94,7 @@ func validHash(t *testing.T, value string) string {
 
 func TestLogoutDestroysSession(t *testing.T) {
 	store := session.NewMemoryStore(false)
-	auth := NewAuthHandler(store)
+	auth := NewAuthHandler(store, login.NewBrowsers([]byte("key"), false))
 	app := Func(auth.Logout)
 
 	cookie := seedSession(t, store)
@@ -116,7 +117,7 @@ func TestLogoutDestroysSession(t *testing.T) {
 
 func TestLogoutRedirectsHTMXWithOK(t *testing.T) {
 	store := session.NewMemoryStore(false)
-	auth := NewAuthHandler(store)
+	auth := NewAuthHandler(store, login.NewBrowsers([]byte("key"), false))
 	app := Func(auth.Logout)
 
 	cookie := seedSession(t, store)

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 
-	umonocrypto "github.com/umono-cms/crypto"
 	"github.com/umono-cms/umono"
 	"github.com/umono-cms/umono/internal/config"
 	"github.com/umono-cms/umono/internal/handler"
@@ -54,13 +53,13 @@ var runMigrations = migration.RunBackedUp
 
 // newApp migrates db, wires the services and handlers and registers the
 // routes. It does not listen.
-func newApp(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string) (*umonoApp, error) {
-	return newAppWith(db, umonoSecret, devRoot, registryURL, startupOptions{})
+func newApp(db *gorm.DB, keys umonoKeys, devRoot string, registryURL string) (*umonoApp, error) {
+	return newAppWith(db, keys, devRoot, registryURL, startupOptions{})
 }
 
 // newAppWith is newApp with the steps that a start of Umono adds: the
 // update backup of the database and the strict check of the active themes.
-func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, registryURL string, opts startupOptions) (*umonoApp, error) {
+func newAppWith(db *gorm.DB, keys umonoKeys, devRoot string, registryURL string, opts startupOptions) (*umonoApp, error) {
 	sqlDB, err := db.DB()
 	if err != nil {
 		return nil, fmt.Errorf("migrate err: %w", err)
@@ -89,7 +88,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 
 	settingsService := service.NewSettingsService()
 	systemService := service.NewSystemService()
-	secretService := service.NewSecretService(secretRepo, umonoSecret)
+	secretService := service.NewSecretService(secretRepo, keys.secrets)
 	storageService := service.NewStorageService(storageRepo, secretService)
 	bundle, err := i18n.LoadBundle(umono.Locales(), service.DefaultLanguage)
 	if err != nil {
@@ -193,7 +192,7 @@ func newAppWith(db *gorm.DB, umonoSecret *umonocrypto.Secret, devRoot string, re
 		return nil, fmt.Errorf("session store err: %w", err)
 	}
 
-	authHandler := handler.NewAuthHandler(store)
+	authHandler := handler.NewAuthHandler(store, config.NewBrowsers(keys.browsers))
 
 	logged := middleware.Logged(store)
 	updateAlerts := middleware.UpdateStatus(updateStatus)

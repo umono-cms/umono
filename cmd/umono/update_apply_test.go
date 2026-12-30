@@ -93,7 +93,7 @@ func TestHelperUpdateProcess(t *testing.T) {
 		t.Fatalf("open db: %v", err)
 	}
 
-	app, err := newApp(db, newTestSecret(t), "", theme.RegistryURL)
+	app, err := newApp(db, newTestKeys(t), "", theme.RegistryURL)
 	if err != nil {
 		t.Fatalf("new app: %v", err)
 	}

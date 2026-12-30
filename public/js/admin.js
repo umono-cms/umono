@@ -41,6 +41,15 @@ function applyPreview() {
 // nothing after a swap that brought no preview.
 document.addEventListener('htmx:afterSwap', applyPreview);
 
+// htmx does not swap the content of a 4xx response. A login over the limit of
+// attempts is answered with 429, and the login page shows its text like that
+// of a wrong password.
+document.addEventListener('htmx:beforeSwap', (event) => {
+  if (event.detail.xhr.status !== 429 || event.detail.target.id !== 'login-result') return;
+  event.detail.shouldSwap = true;
+  event.detail.isError = false;
+});
+
 // selectSourceRange selects a Compono range in the textarea of the given id.
 // It selects the content textarea when no id is given. Lines and columns
 // start at 1 and columns count code points; the end is exclusive.
