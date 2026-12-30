@@ -30,6 +30,8 @@ var (
 	// devBaseURL is the instance in theme dev mode, whose theme in development
 	// is the project of writeDevThemeProject.
 	devBaseURL string
+	// binPath is the binary of Umono that the tests run.
+	binPath string
 )
 
 func TestMain(m *testing.M) {
@@ -44,7 +46,7 @@ func run(m *testing.M) int {
 	}
 	defer os.RemoveAll(tmp)
 
-	binPath := filepath.Join(tmp, "umono")
+	binPath = filepath.Join(tmp, "umono")
 	build := exec.Command("go", "build", "-o", binPath, "./cmd/umono")
 	build.Dir = ".."
 	build.Stdout = os.Stderr
