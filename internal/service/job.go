@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -297,7 +300,7 @@ func (s *JobService) processNext(ctx context.Context) (bool, error) {
 	if handler == nil {
 		err = ErrJobHandlerNotFound
 	} else {
-		err = handler(ctx, job, jobEnqueuer{service: s})
+		err = runJob(ctx, handler, job, jobEnqueuer{service: s})
 	}
 
 	finishedAt := s.now()
@@ -311,6 +314,19 @@ func (s *JobService) processNext(ctx context.Context) (bool, error) {
 	}
 
 	return true, s.repo.MarkRetry(ctx, job.ID, message, finishedAt.Add(s.retryDelay(job.Attempts)), finishedAt)
+}
+
+// runJob runs handler and returns a panic in it as an error, so a bug in the
+// code of a job counts as a failed attempt and does not end Umono.
+func runJob(ctx context.Context, handler JobHandler, job models.Job, enqueuer JobEnqueuer) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("error: job %s (%s): panic: %v\n%s", job.ID, job.Type, r, debug.Stack())
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+
+	return handler(ctx, job, enqueuer)
 }
 
 func (s *JobService) handler(jobType string) JobHandler {
