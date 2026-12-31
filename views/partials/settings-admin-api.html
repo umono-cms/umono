@@ -9,7 +9,7 @@
 
     <div class="p-6 max-w-3xl space-y-6">
       {{ if .AdminAPI.NewToken }}
-      <div class="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+      <div data-history-omit class="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
         <p class="font-medium">{{ t .I18n "settings.admin_api.created_title" }}</p>
         <p class="mt-1 text-xs leading-5 text-emerald-100/80">{{ .AdminAPI.NewTokenName }}</p>
         <p class="mt-1 text-xs leading-5 text-emerald-100/80">{{ t .I18n "settings.admin_api.created_description" }}</p>
