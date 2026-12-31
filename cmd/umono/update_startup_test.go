@@ -84,6 +84,8 @@ func TestHelperStartupProcess(t *testing.T) {
 // mode:
 //
 //	""           the migrations of Umono,
+//	"fail-after-migrations" a migration that fails after the migrations of
+//	              Umono, which take the backup of the update,
 //	"fail"       a migration that fails after the backup of the update,
 //	"fail-second" a migration that fails after a migration that changed the
 //	              database,
@@ -105,6 +107,19 @@ func startupTestMigrations(mode string) func(ctx context.Context, db *sql.DB, ba
 	switch mode {
 	case "":
 		return migration.RunBackedUp
+
+	case "fail-after-migrations":
+		return func(ctx context.Context, db *sql.DB, backup func(context.Context) error) error {
+			if err := migration.RunBackedUp(ctx, db, backup); err != nil {
+				return err
+			}
+
+			if _, err := db.ExecContext(ctx, "CREATE TABLE startup_test (id INTEGER)"); err != nil {
+				return err
+			}
+
+			return &migration.FailedError{Name: "v0.11.3/0-test", Err: errors.New("boom")}
+		}
 
 	case "fail":
 		return func(ctx context.Context, db *sql.DB, backup func(context.Context) error) error {

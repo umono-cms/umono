@@ -59,16 +59,14 @@ func adopt(ctx context.Context, db *sql.DB, before func() error) error {
 		return err
 	}
 
-	if tables["migrations"] {
-		var count int
-		if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM migrations").Scan(&count); err != nil {
-			return fmt.Errorf("read the migrations table: %w", err)
-		}
-		if count > 0 {
-			return nil
-		}
-		delete(tables, "migrations")
+	has, err := hasRecord(ctx, tx, tables)
+	if err != nil {
+		return err
 	}
+	if has {
+		return nil
+	}
+	delete(tables, "migrations")
 
 	if len(tables) == 0 {
 		return nil
@@ -94,6 +92,50 @@ func adopt(ctx context.Context, db *sql.DB, before func() error) error {
 	}
 
 	return tx.Commit()
+}
+
+// hasRecord reports whether the migrations table exists and has a row, that
+// is, whether the database has a record of the applied migrations. tables are
+// the tables of the database.
+func hasRecord(ctx context.Context, tx *sql.Tx, tables map[string]bool) (bool, error) {
+	if !tables["migrations"] {
+		return false, nil
+	}
+
+	var count int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM migrations").Scan(&count); err != nil {
+		return false, fmt.Errorf("read the migrations table: %w", err)
+	}
+
+	return count > 0, nil
+}
+
+// Empty reports whether the database is empty: it has no table, or only the
+// migrations table without a row. The tables of SQLite itself do not count. A
+// database with a record of the applied migrations is not empty, because it
+// is a real site. It only reads the database and writes nothing.
+func Empty(ctx context.Context, db *sql.DB) (bool, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+
+	tables, err := tablesOf(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+
+	has, err := hasRecord(ctx, tx, tables)
+	if err != nil {
+		return false, err
+	}
+	if has {
+		return false, nil
+	}
+	delete(tables, "migrations")
+
+	return len(tables) == 0, nil
 }
 
 // tablesOf returns the names of the tables of the database, without the

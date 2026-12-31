@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/umono-cms/umono/internal/release/releasetag"
 	"github.com/umono-cms/umono/internal/sqlite"
 )
 
@@ -189,6 +190,162 @@ func TestCompareSnapshots(t *testing.T) {
 	}
 }
 
+// TestWithoutBackup checks that withoutBackup returns the lines without the
+// line of the backup of the database, and that it reports whether the lines
+// had it.
+func TestWithoutBackup(t *testing.T) {
+	tests := []struct {
+		name      string
+		lines     []string
+		want      []string
+		wantFound bool
+	}{
+		{
+			name:      "the lines with the backup",
+			lines:     []string{"file .env APP_ENV=", backupLine, "file umono.db"},
+			want:      []string{"file .env APP_ENV=", "file umono.db"},
+			wantFound: true,
+		},
+		{
+			name:      "the lines without the backup",
+			lines:     []string{"file .env APP_ENV=", "file umono.db"},
+			want:      []string{"file .env APP_ENV=", "file umono.db"},
+			wantFound: false,
+		},
+		{
+			name:      "no line at all",
+			lines:     []string{},
+			want:      []string{},
+			wantFound: false,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			rest, found := withoutBackup(test.lines)
+
+			if found != test.wantFound {
+				t.Errorf("withoutBackup(%v) reports that the lines have the backup: %v, want %v", test.lines, found, test.wantFound)
+			}
+
+			if len(rest) != len(test.want) {
+				t.Fatalf("withoutBackup(%v) returns %d lines, want %d: %v", test.lines, len(rest), len(test.want), rest)
+			}
+			for i, line := range test.want {
+				if rest[i] != line {
+					t.Errorf("the line %d of withoutBackup(%v) is %q, want %q", i, test.lines, rest[i], line)
+				}
+			}
+
+			if len(test.lines) != len(rest) && !test.wantFound {
+				t.Errorf("withoutBackup(%v) changed the lines it was given: %v", test.lines, test.lines)
+			}
+		})
+	}
+}
+
+// TestAppliedMigrations checks that appliedMigrations returns the names of
+// the migrations that the database has applied, ordered by name, and that a
+// database without the table of the applied migrations has applied none.
+func TestAppliedMigrations(t *testing.T) {
+	tmp := t.TempDir()
+
+	// A database without the table of the applied migrations.
+	without := filepath.Join(tmp, "without.db")
+	writeMigrationsDB(t, without, false, nil)
+
+	names, err := appliedMigrations(without)
+	if err != nil {
+		t.Fatalf("the migrations of the database %s could not be read: %v", without, err)
+	}
+	if names != nil {
+		t.Errorf("the migrations of the database %s are %v, want nil: the database has no table of the applied migrations", without, names)
+	}
+
+	// A database with the table of the applied migrations and no row in it.
+	empty := filepath.Join(tmp, "empty.db")
+	writeMigrationsDB(t, empty, true, nil)
+
+	names, err = appliedMigrations(empty)
+	if err != nil {
+		t.Fatalf("the migrations of the database %s could not be read: %v", empty, err)
+	}
+	if len(names) != 0 {
+		t.Errorf("the migrations of the database %s are %v, want none", empty, names)
+	}
+
+	// A database with the table of the applied migrations and two rows in
+	// it.
+	two := filepath.Join(tmp, "two.db")
+	writeMigrationsDB(t, two, true, []string{"v0.11.0/1-rebuild-tables", "v0.11.0/0-baseline"})
+
+	names, err = appliedMigrations(two)
+	if err != nil {
+		t.Fatalf("the migrations of the database %s could not be read: %v", two, err)
+	}
+	want := []string{"v0.11.0/0-baseline", "v0.11.0/1-rebuild-tables"}
+	if len(names) != len(want) {
+		t.Fatalf("the migrations of the database %s are %v, want %v", two, names, want)
+	}
+	for i, name := range want {
+		if names[i] != name {
+			t.Errorf("the migration %d of the database %s is %q, want %q", i, two, names[i], name)
+		}
+	}
+}
+
+// TestBackupExpected checks that backupExpected tells the paths of the start
+// from an empty directory that have the backup of the database from the ones
+// that have not.
+func TestBackupExpected(t *testing.T) {
+	tests := []struct {
+		name   string
+		start  releasetag.Version
+		before []string
+		after  []string
+		want   bool
+	}{
+		{
+			name:   "v0.10.2 leaves the tables without a record",
+			start:  releasetag.Version{Major: 0, Minor: 10, Patch: 2},
+			before: nil,
+			after:  []string{"v0.11.0/0-baseline"},
+			want:   true,
+		},
+		{
+			name:   "v0.11.0 backs up its empty database",
+			start:  releasetag.Version{Major: 0, Minor: 11, Patch: 0},
+			before: []string{"v0.11.0/0-baseline"},
+			after:  []string{"v0.11.0/0-baseline"},
+			want:   true,
+		},
+		{
+			name:   "v0.11.1 with the same names",
+			start:  releasetag.Version{Major: 0, Minor: 11, Patch: 1},
+			before: []string{"v0.11.0/0-baseline"},
+			after:  []string{"v0.11.0/0-baseline"},
+			want:   false,
+		},
+		{
+			name:   "v0.11.1 with a new name",
+			start:  releasetag.Version{Major: 0, Minor: 11, Patch: 1},
+			before: []string{"v0.11.0/0-baseline"},
+			after:  []string{"v0.11.0/0-baseline", "v0.12.0/0-new"},
+			want:   true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := backupExpected(test.start, test.before, test.after)
+
+			if got != test.want {
+				t.Errorf("backupExpected(%v, %v, %v) is %v, want %v", test.start, test.before, test.after, got, test.want)
+			}
+		})
+	}
+}
+
 // writeFixtureDB writes the database of a test of dbLines with the given path
 // path. The database holds a table t with a row, and a second row when the
 // second parameter is true.
@@ -212,6 +369,32 @@ func writeFixtureDB(t *testing.T, path string, second bool) {
 	if second {
 		if _, err := db.Exec("INSERT INTO t (id, at, note) VALUES (2, '2026-12-19 13:41:08.187249275+00:00', 'b 2')"); err != nil {
 			t.Fatalf("the second row of the database %s could not be written: %v", path, err)
+		}
+	}
+}
+
+// writeMigrationsDB writes the database of a test of appliedMigrations with
+// the given path path. The database has the table of the applied migrations
+// when the table parameter is true, and a row for every name of the names
+// parameter.
+func writeMigrationsDB(t *testing.T, path string, table bool, names []string) {
+	t.Helper()
+
+	db, err := sql.Open(sqlite.DriverName, path)
+	if err != nil {
+		t.Fatalf("the database %s could not be opened: %v", path, err)
+	}
+	defer db.Close()
+
+	if table {
+		if _, err := db.Exec("CREATE TABLE migrations (name TEXT NOT NULL PRIMARY KEY)"); err != nil {
+			t.Fatalf("the table migrations of the database %s could not be made: %v", path, err)
+		}
+	}
+
+	for _, name := range names {
+		if _, err := db.Exec("INSERT INTO migrations (name) VALUES (?)", name); err != nil {
+			t.Fatalf("the row %s of the database %s could not be written: %v", name, path, err)
 		}
 	}
 }

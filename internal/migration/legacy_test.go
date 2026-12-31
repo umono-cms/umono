@@ -147,6 +147,75 @@ func TestBaselineSetsUpTheRowsOfV010(t *testing.T) {
 	}
 }
 
+// Empty reports whether the database is empty: it has no table, or only the
+// migrations table without a row. Any other table makes it not empty, and so
+// does a row in the migrations table.
+func TestEmpty(t *testing.T) {
+	cases := []struct {
+		name    string
+		changes []string
+		run     bool
+		empty   bool
+	}{
+		{
+			name:  "no table",
+			empty: true,
+		},
+		{
+			name:    "the migrations table without a row",
+			changes: []string{createTable},
+			empty:   true,
+		},
+		{
+			name:    "the migrations table with a row",
+			changes: []string{createTable, "INSERT INTO migrations (name) VALUES ('v0.11.0/0-baseline')"},
+			empty:   false,
+		},
+		{
+			name:    "a table without the migrations table",
+			changes: []string{"CREATE TABLE options (id INTEGER PRIMARY KEY, key TEXT, value TEXT)"},
+			empty:   false,
+		},
+		{
+			name:    "the migrations table without a row and a table",
+			changes: []string{createTable, "CREATE TABLE options (id INTEGER PRIMARY KEY, key TEXT, value TEXT)"},
+			empty:   false,
+		},
+		{
+			name:  "a database after a run",
+			run:   true,
+			empty: false,
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			db := newRunTestDB(t)
+			ctx := context.Background()
+
+			for _, change := range c.changes {
+				if _, err := db.Exec(change); err != nil {
+					t.Fatalf("%s: %v", change, err)
+				}
+			}
+
+			if c.run {
+				if err := Run(ctx, db); err != nil {
+					t.Fatalf("run: %v", err)
+				}
+			}
+
+			empty, err := Empty(ctx, db)
+			if err != nil {
+				t.Fatalf("Empty: %v", err)
+			}
+			if empty != c.empty {
+				t.Errorf("Empty = %t, want %t", empty, c.empty)
+			}
+		})
+	}
+}
+
 // Run applies every migration to an empty database, the baseline first, and
 // a second Run changes nothing.
 func TestRunAppliesEveryMigrationToAnEmptyDatabase(t *testing.T) {

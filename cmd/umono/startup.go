@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/umono-cms/umono/internal/migration"
 	"github.com/umono-cms/umono/internal/service"
+	"github.com/umono-cms/umono/internal/sqlite"
 )
 
 // takeUpdateBackup takes the update backup of umono.db right before the
@@ -17,7 +19,23 @@ import (
 // replaces the backup of an earlier update. Then it records the backup in
 // .update-pending. A backup half written by a process that died is never
 // taken for one: only the rename makes it the backup.
+//
+// An empty database is not backed up. Its backup would replace the good
+// backup of an earlier update when umono.db was removed or moved, and could
+// be taken for a real one. While an update waits for the start, an empty
+// database is backed up too, because the previous version does not open a
+// database with the migrations of the new one.
 func takeUpdateBackup(ctx context.Context, startup *service.UpdateStartup) error {
+	if !startup.Attempting() {
+		empty, err := emptyDB(ctx, "umono.db")
+		if err != nil {
+			return err
+		}
+		if empty {
+			return nil
+		}
+	}
+
 	if err := removeDB(service.UpdateBackupTempName); err != nil {
 		return err
 	}
@@ -31,6 +49,19 @@ func takeUpdateBackup(ctx context.Context, startup *service.UpdateStartup) error
 	}
 
 	return startup.BackupTaken()
+}
+
+// emptyDB reports whether the database at path is empty: it has no table, or
+// only the migrations table without a row. It opens the database read only, so
+// it does not create it and does not write it.
+func emptyDB(ctx context.Context, path string) (bool, error) {
+	db, err := sql.Open(sqlite.DriverName, sqlite.WithMattnDefaults("file:"+path+"?mode=ro"))
+	if err != nil {
+		return false, err
+	}
+	defer db.Close()
+
+	return migration.Empty(ctx, db)
 }
 
 // activeThemesError is the active themes that fail the checks of startup.
