@@ -26,6 +26,7 @@ type umonoApp struct {
 	adminRoutes []string
 
 	updateChecks *service.UpdateCheckService  // started by main, not by newApp
+	jobs         *service.JobService          // started by serveUntilRestart, not by newApp
 	updateStatus *service.UpdateStatusService // the status of the updates, for the admin interface and the Admin API
 	sitePages    *service.SitePageService     // serveUntilRestart recomputes the diagnostics of the pages
 }
@@ -151,9 +152,6 @@ func newAppWith(db *gorm.DB, keys umonoKeys, devRoot string, registryURL string,
 	jobService := service.NewJobService(jobRepo)
 	if err := mediaService.RegisterVariantJobHandlers(jobService); err != nil {
 		return nil, fmt.Errorf("media variant job handler err: %w", err)
-	}
-	if err := jobService.Start(context.Background()); err != nil {
-		return nil, fmt.Errorf("job service err: %w", err)
 	}
 
 	adminHandler := handler.NewAdminHandler(
@@ -324,5 +322,5 @@ func newAppWith(db *gorm.DB, keys umonoKeys, devRoot string, registryURL string,
 	if os.Getenv("APP_ENV") == "dev" {
 		root = delayHTMX(root)
 	}
-	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks, updateStatus: updateStatus, sitePages: sitePageService}, nil
+	return &umonoApp{Handler: limitBody(bodyLimit, root), adminRoutes: patterns, updateChecks: updateChecks, jobs: jobService, updateStatus: updateStatus, sitePages: sitePageService}, nil
 }

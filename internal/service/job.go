@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +20,7 @@ import (
 const (
 	DefaultJobMaxRetry      = 3
 	DefaultJobPollInterval  = time.Minute
+	DefaultJobRecoverDelay  = 5 * time.Second
 	DefaultJobDoneRetention = 14 * 24 * time.Hour
 	DefaultJobCleanupEvery  = 24 * time.Hour
 )
@@ -31,6 +35,12 @@ var (
 	ErrJobMaxRetryInvalid  = errors.New("job max retry invalid")
 	ErrJobRetentionInvalid = errors.New("job retention invalid")
 	ErrJobRetryNotAllowed  = errors.New("job retry not allowed")
+	// ErrJobInterrupted is the error of a job that is given up because Umono
+	// stopped while it was running, as often as the job may be tried.
+	ErrJobInterrupted = errors.New("Umono stopped while this job was running")
+	// ErrJobGroupInterrupted is the error of the jobs that are given up with
+	// such a job.
+	ErrJobGroupInterrupted = errors.New("given up because Umono stopped while another job of the same image was running")
 )
 
 type JobEnqueuer interface {
@@ -46,11 +56,13 @@ type JobService struct {
 
 	mu       sync.RWMutex
 	handlers map[string]JobHandler
+	group    func(models.Job) string
 
 	started bool
 	wake    chan struct{}
 
 	pollInterval    time.Duration
+	recoverDelay    time.Duration
 	doneRetention   time.Duration
 	cleanupInterval time.Duration
 	retryDelay      func(int) time.Duration
@@ -77,8 +89,10 @@ func NewJobService(repo *repository.JobRepository) *JobService {
 	return &JobService{
 		repo:            repo,
 		handlers:        map[string]JobHandler{},
+		group:           func(models.Job) string { return "" },
 		wake:            make(chan struct{}, 1),
 		pollInterval:    DefaultJobPollInterval,
+		recoverDelay:    DefaultJobRecoverDelay,
 		doneRetention:   DefaultJobDoneRetention,
 		cleanupInterval: DefaultJobCleanupEvery,
 		retryDelay:      defaultJobRetryDelay,
@@ -101,6 +115,14 @@ func (s *JobService) RegisterHandler(jobType string, handler JobHandler) error {
 	s.handlers[jobType] = handler
 	s.notify()
 	return nil
+}
+
+// SetGroup sets the function that returns the group of a job, "" for a job
+// without one. When a job is given up because Umono stopped while it was
+// running, the waiting jobs of its group are given up with it. It is called
+// before Start.
+func (s *JobService) SetGroup(group func(models.Job) string) {
+	s.group = group
 }
 
 func (s *JobService) Enqueue(ctx context.Context, input EnqueueJobInput) (models.Job, error) {
@@ -238,8 +260,28 @@ func (s *JobService) CleanupDone(ctx context.Context) (int64, error) {
 	return s.repo.DeleteDoneBefore(ctx, s.now().Add(-s.doneRetention))
 }
 
+// recoverInterrupted deals with the jobs that were running when Umono stopped.
+// A restart, a power cut and a crash leave the same trace, so all of them
+// count as an attempt.
+func (s *JobService) recoverInterrupted(ctx context.Context) error {
+	return s.repo.RecoverInterrupted(ctx, s.group, ErrJobInterrupted.Error(), ErrJobGroupInterrupted.Error(), s.now())
+}
+
 func (s *JobService) run(ctx context.Context) {
-	_ = s.repo.ResetProcessing(ctx, s.now())
+	// No job runs before the interrupted ones are dealt with: it could be one
+	// that has to be given up.
+	for {
+		err := s.recoverInterrupted(ctx)
+		if err == nil {
+			break
+		}
+		log.Printf("error: recover the interrupted jobs: %v", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(s.recoverDelay):
+		}
+	}
 
 	for {
 		for {
@@ -297,7 +339,7 @@ func (s *JobService) processNext(ctx context.Context) (bool, error) {
 	if handler == nil {
 		err = ErrJobHandlerNotFound
 	} else {
-		err = handler(ctx, job, jobEnqueuer{service: s})
+		err = runJob(ctx, handler, job, jobEnqueuer{service: s})
 	}
 
 	finishedAt := s.now()
@@ -311,6 +353,19 @@ func (s *JobService) processNext(ctx context.Context) (bool, error) {
 	}
 
 	return true, s.repo.MarkRetry(ctx, job.ID, message, finishedAt.Add(s.retryDelay(job.Attempts)), finishedAt)
+}
+
+// runJob runs handler and returns a panic in it as an error, so a bug in the
+// code of a job counts as a failed attempt and does not end Umono.
+func runJob(ctx context.Context, handler JobHandler, job models.Job, enqueuer JobEnqueuer) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("error: job %s (%s): panic: %v\n%s", job.ID, job.Type, r, debug.Stack())
+			err = fmt.Errorf("panic: %v", r)
+		}
+	}()
+
+	return handler(ctx, job, enqueuer)
 }
 
 func (s *JobService) handler(jobType string) JobHandler {

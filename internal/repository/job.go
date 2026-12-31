@@ -141,13 +141,72 @@ func (r *JobRepository) RetryFailed(ctx context.Context, id string, runAt time.T
 	return result.RowsAffected > 0, result.Error
 }
 
-func (r *JobRepository) ResetProcessing(ctx context.Context, runAt time.Time) error {
-	return r.db.WithContext(ctx).Model(&models.Job{}).
-		Where("status = ?", models.JobStatusProcessing).
-		Updates(map[string]any{
-			"status": models.JobStatusPending,
-			"run_at": runAt,
-		}).Error
+// RecoverInterrupted takes the jobs that were running when Umono stopped out
+// of the status processing. A job that has attempts left waits again and keeps
+// its run_at, so it stays before the jobs that were behind it. A job without
+// attempts left fails with interrupted as its error. The waiting jobs of the
+// same group fail with it, with groupInterrupted as their error. group returns
+// the group of a job, "" for a job without one.
+//
+// Everything is one transaction: a crash in the middle must not leave the jobs
+// of the group waiting after the failed one is out of the way.
+//
+// The transaction starts with a write: SQLite waits for another writer then.
+// A transaction that reads first and writes later fails at once instead.
+func (r *JobRepository) RecoverInterrupted(ctx context.Context, group func(models.Job) string, interrupted, groupInterrupted string, now time.Time) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		repo := &JobRepository{db: tx}
+
+		// The first statement of the transaction is a write, so it waits for
+		// the writer that holds the database instead of failing at once.
+		if err := tx.WithContext(ctx).Model(&models.Job{}).
+			Where("status = ? AND attempts < max_retry", models.JobStatusProcessing).
+			Update("status", models.JobStatusPending).Error; err != nil {
+			return err
+		}
+
+		var processing []models.Job
+		if err := tx.WithContext(ctx).Model(&models.Job{}).
+			Where("status = ?", models.JobStatusProcessing).
+			Find(&processing).Error; err != nil {
+			return err
+		}
+
+		groups := map[string]bool{}
+		for _, job := range processing {
+			if err := repo.MarkFailed(ctx, job.ID, interrupted, now); err != nil {
+				return err
+			}
+
+			if name := group(job); name != "" {
+				groups[name] = true
+			}
+		}
+
+		if len(groups) == 0 {
+			return nil
+		}
+
+		var pending []models.Job
+		if err := tx.WithContext(ctx).Model(&models.Job{}).
+			Where("status = ?", models.JobStatusPending).
+			Find(&pending).Error; err != nil {
+			return err
+		}
+
+		for _, job := range pending {
+			name := group(job)
+			if name == "" || !groups[name] {
+				continue
+			}
+
+			if err := repo.MarkFailed(ctx, job.ID, groupInterrupted, now); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
 }
 
 func (r *JobRepository) DeleteDoneBefore(ctx context.Context, before time.Time) (int64, error) {

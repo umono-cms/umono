@@ -39,11 +39,12 @@ func restartProcess(srv *http.Server, db *gorm.DB, binary string, args, env []st
 	return syscall.Exec(binary, args, env)
 }
 
-// serveUntilRestart serves app with srv on ln and checks for updates until an
-// update restarts the process. env is the environment Umono was started
-// with: the new binary gets it, so that it reads .env itself as at a fresh
-// start. When the exec fails, Umono exits with an error: the new binary is
-// in place and .update-pending is written, so the next start runs it.
+// serveUntilRestart serves app with srv on ln, runs the job queue and checks
+// for updates until an update restarts the process. env is the environment
+// Umono was started with: the new binary gets it, so that it reads .env
+// itself as at a fresh start. When the exec fails, Umono exits with an error:
+// the new binary is in place and .update-pending is written, so the next start
+// runs it.
 //
 // It is called when every step of the start is done. confirm confirms the
 // update right before the first request is answered, not when the port is
@@ -53,6 +54,14 @@ func restartProcess(srv *http.Server, db *gorm.DB, binary string, args, env []st
 func serveUntilRestart(srv *http.Server, ln net.Listener, app *umonoApp, db *gorm.DB, env []string, confirm func() error) error {
 	if err := confirm(); err != nil {
 		log.Printf("update: confirm the update: %v", err)
+	}
+
+	// The job queue starts after the confirmation: a job that kills the
+	// process before it would roll back an update that works. When the
+	// confirmation failed, the next start rolls the update back with or
+	// without the jobs.
+	if err := app.jobs.Start(context.Background()); err != nil {
+		log.Printf("error: start the job queue: %v", err)
 	}
 
 	app.updateChecks.SetRestart(func(binary string) error {
