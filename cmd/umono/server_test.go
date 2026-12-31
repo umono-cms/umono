@@ -3,12 +3,12 @@ package main
 import (
 	"net/http"
 	"testing"
+	"time"
 )
 
 // TestNewServerLimitsSlowAndIdleConnections checks that the server closes
-// connections with slow headers and idle connections, but does not limit a
-// whole request or response: those limits would cut the upload or the
-// download of a large media file.
+// connections with slow requests and idle connections, but does not limit a
+// whole response: that limit would cut the download of a large media file.
 func TestNewServerLimitsSlowAndIdleConnections(t *testing.T) {
 	server := newServer(":0", http.NotFoundHandler())
 
@@ -18,8 +18,8 @@ func TestNewServerLimitsSlowAndIdleConnections(t *testing.T) {
 	if server.IdleTimeout <= 0 {
 		t.Errorf("IdleTimeout = %v, want a limit", server.IdleTimeout)
 	}
-	if server.ReadTimeout != 0 {
-		t.Errorf("ReadTimeout = %v, want none", server.ReadTimeout)
+	if server.ReadTimeout != 10*time.Second {
+		t.Errorf("ReadTimeout = %v, want %v", server.ReadTimeout, 10*time.Second)
 	}
 	if server.WriteTimeout != 0 {
 		t.Errorf("WriteTimeout = %v, want none", server.WriteTimeout)
