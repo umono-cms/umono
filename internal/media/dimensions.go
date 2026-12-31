@@ -27,6 +27,10 @@ func DimensionsFromReader(mimeType string, r io.Reader) (int, int, error) {
 	}
 }
 
+// decodeWEBPDimensions reads the image dimensions from a WEBP stream.
+// The dimensions are stored in the first 10 bytes of a chunk; the remainder of
+// each chunk is skipped without being held in memory, because the stated size of
+// a corrupt file can be up to 4 GB.
 func decodeWEBPDimensions(r io.Reader) (int, int, error) {
 	header := make([]byte, 12)
 	if _, err := io.ReadFull(r, header); err != nil {
@@ -37,6 +41,7 @@ func decodeWEBPDimensions(r io.Reader) (int, int, error) {
 		return 0, 0, ErrInvalidImageDimensions
 	}
 
+	var buf [10]byte
 	for {
 		chunkHeader := make([]byte, 8)
 		if _, err := io.ReadFull(r, chunkHeader); err != nil {
@@ -45,15 +50,17 @@ func decodeWEBPDimensions(r io.Reader) (int, int, error) {
 
 		chunkType := string(chunkHeader[:4])
 		chunkSize := binary.LittleEndian.Uint32(chunkHeader[4:8])
-		chunkData := make([]byte, chunkSize)
+		chunkData := buf[:min(chunkSize, uint32(len(buf)))]
 		if _, err := io.ReadFull(r, chunkData); err != nil {
 			return 0, 0, err
 		}
 
+		rest := int64(chunkSize) - int64(len(chunkData))
 		if chunkSize%2 == 1 {
-			if _, err := io.CopyN(io.Discard, r, 1); err != nil {
-				return 0, 0, err
-			}
+			rest++
+		}
+		if _, err := io.CopyN(io.Discard, r, rest); err != nil {
+			return 0, 0, err
 		}
 
 		switch chunkType {
