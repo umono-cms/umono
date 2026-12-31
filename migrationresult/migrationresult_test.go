@@ -221,6 +221,15 @@ func TestMigrationResults(t *testing.T) {
 				t.Fatalf("the snapshot of %s could not be taken: %v", dirA, err)
 			}
 
+			// The binary of this commit does not back up an empty
+			// database, so path A has no backup of the database. The
+			// starts that come from a fixture have one on both paths.
+			if s.dir == "" {
+				if _, found := withoutBackup(want); found {
+					t.Errorf("path A, which set this commit up from nothing, has the backup %s of the database: the binary of this commit does not back up an empty database", backupLine)
+				}
+			}
+
 			for _, r := range s.releases {
 				t.Run(r.Tag, func(t *testing.T) {
 					// Path B: the release sets the site up on the same
@@ -230,6 +239,22 @@ func TestMigrationResults(t *testing.T) {
 					if err := runUmono(binaries[r.Tag], dirB, base+"-"+r.Tag+".log"); err != nil {
 						t.Fatalf("the release %s did not run in %s: %v", r.Tag, dirB, err)
 					}
+
+					// The record of the applied migrations tells
+					// whether the binary of this commit has a
+					// migration to apply. The start from an empty
+					// directory is the only one whose two paths
+					// differ in the backup of the database, so it is
+					// the only one that reads the record.
+					var before []string
+					if s.dir == "" {
+						names, err := appliedMigrations(filepath.Join(dirB, "umono.db"))
+						if err != nil {
+							t.Fatalf("the migrations that the release %s applied in %s could not be read: %v", r.Tag, dirB, err)
+						}
+						before = names
+					}
+
 					if err := runUmono(commit, dirB, base+"-"+r.Tag+".log"); err != nil {
 						t.Fatalf("the binary of this commit did not run in %s: %v", dirB, err)
 					}
@@ -237,6 +262,32 @@ func TestMigrationResults(t *testing.T) {
 					if err != nil {
 						t.Fatalf("the snapshot of %s could not be taken: %v", dirB, err)
 					}
+
+					if s.dir == "" {
+						after, err := appliedMigrations(filepath.Join(dirB, "umono.db"))
+						if err != nil {
+							t.Fatalf("the migrations that the binary of this commit applied in %s could not be read: %v", dirB, err)
+						}
+
+						// The backup of the database is the one
+						// thing that the two paths of the start
+						// from an empty directory do not have in
+						// common: every path has its own
+						// expectation.
+						_, found := withoutBackup(got)
+						if expected := backupExpected(r.Version, before, after); found != expected {
+							t.Errorf("path B, which started with %s and then ran this commit, has the backup of the database: %v, want %v", r.Tag, found, expected)
+						}
+
+						// The backup is left out of the comparison.
+						wantLines, _ := withoutBackup(want)
+						gotLines, _ := withoutBackup(got)
+						if report := compareSnapshots(wantLines, gotLines); report != "" {
+							t.Errorf("path B, which started with %s and then ran this commit, differs from path A, which set this commit up from nothing, without the backup of the database (A is path A, B is path B):\n%s", r.Tag, report)
+						}
+						return
+					}
+
 					if report := compareSnapshots(want, got); report != "" {
 						t.Errorf("path B, which started with %s and then ran this commit, differs from path A, which set this commit up from nothing (A is path A, B is path B):\n%s", r.Tag, report)
 					}

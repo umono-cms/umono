@@ -10,8 +10,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
+	"github.com/umono-cms/umono/internal/release/releasetag"
 	"github.com/umono-cms/umono/internal/sqlite"
 )
 
@@ -45,7 +47,12 @@ import (
 //   - Of umono.db.previous, the update backup, only its presence is compared.
 //     The new binary takes it right before the first change of the pending
 //     migrations, so it holds the database before them, and that database is
-//     what the two paths differ in by construction.
+//     what the two paths differ in by construction. In the starts that come
+//     from a fixture the backup has to be the same in the two paths. In the
+//     start from an empty directory every path has its own expectation:
+//     path A has no backup, because the binary of this commit does not back
+//     up an empty database, and path B has one when the release of the start
+//     backs up its empty database or when a migration came after the start.
 
 // sessionFiles are the files of the session store at the top of the
 // directory of a run. The store is not persistent: it is compared by
@@ -67,6 +74,10 @@ var hashedEnvKeys = map[string]bool{
 
 // digitsRegexp matches a run of digits in a value of a datetime column.
 var digitsRegexp = regexp.MustCompile(`[0-9]+`)
+
+// backupLine is the line of a snapshot that stands for the update backup of
+// the database, umono.db.previous.
+const backupLine = "file umono.db.previous"
 
 // snapshot returns the lines that describe the directory with the given path
 // dir after a run. The fixtureDB is the umono.db of the fixture the run
@@ -113,7 +124,7 @@ func snapshot(dir, fixtureDB string) ([]string, error) {
 			lines = append(lines, env...)
 			return nil
 		case "umono.db.previous":
-			lines = append(lines, "file umono.db.previous")
+			lines = append(lines, backupLine)
 			return nil
 		case "umono.db":
 			db, err := dbLines(path, fixtureDB)
@@ -140,6 +151,97 @@ func snapshot(dir, fixtureDB string) ([]string, error) {
 	}
 
 	return lines, nil
+}
+
+// withoutBackup returns the lines without the line of the update backup of
+// the database, and reports whether they had it. The lines are not changed.
+func withoutBackup(lines []string) ([]string, bool) {
+	rest := make([]string, 0, len(lines))
+	found := false
+
+	for _, line := range lines {
+		if line == backupLine {
+			found = true
+			continue
+		}
+		rest = append(rest, line)
+	}
+
+	return rest, found
+}
+
+// appliedMigrations returns the names of the migrations that the database at
+// the given path path has applied, ordered by name. A database without the
+// table of the applied migrations has applied none, and gives nil.
+func appliedMigrations(path string) ([]string, error) {
+	db, err := sql.Open(sqlite.DriverName, path)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+
+	has, err := hasTable(db, "migrations")
+	if err != nil {
+		return nil, err
+	}
+	if !has {
+		return nil, nil
+	}
+
+	rows, err := db.Query("SELECT name FROM migrations ORDER BY name")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	names := []string{}
+	for rows.Next() {
+		var name sql.NullString
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name.String)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return names, nil
+}
+
+// firstWithoutEmptyBackup is the first version that does not back up an empty
+// database. v0.11.0 does. v0.10 takes no backup at all.
+var firstWithoutEmptyBackup = releasetag.Version{Major: 0, Minor: 11, Patch: 1}
+
+// backupExpected reports whether path B of the start from an empty directory
+// has the update backup of the database after the binary of this commit ran
+// in it. The start is the version of the release that ran in path B first,
+// before is the record of the applied migrations after that release ran, and
+// after is the record of the applied migrations after the binary of this
+// commit ran.
+//
+// v0.10 takes no backup, but it leaves tables without a record, which this
+// commit backs up before it records the baseline. v0.11.0 backs up its own
+// empty database at its first start. From v0.11.1 on there is a backup only
+// when a migration came after the start, because this commit backs the
+// database up before it.
+func backupExpected(start releasetag.Version, before, after []string) bool {
+	// The releases before v0.11.1 take the backup of their empty
+	// database, or leave a database that the binary of this commit backs
+	// up.
+	if versionLess(start, firstWithoutEmptyBackup) {
+		return true
+	}
+
+	// A migration that came after the start is pending, so the binary of
+	// this commit takes the backup before it.
+	for _, name := range after {
+		if !slices.Contains(before, name) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // envLines returns the lines that describe the .env file with the given path
