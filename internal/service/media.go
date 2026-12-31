@@ -152,6 +152,7 @@ func (s *MediaService) RegisterVariantJobHandlers(jobs *JobService) error {
 		return ErrJobHandlerRequired
 	}
 	s.SetJobEnqueuer(jobEnqueuer{service: jobs})
+	jobs.SetGroup(variantJobMediaID)
 	if err := jobs.RegisterHandler(JobTypeMediaVariantPlan, s.HandleVariantPlanJob); err != nil {
 		return err
 	}
@@ -666,6 +667,22 @@ type mediaVariantGeneratePayload struct {
 	Width         int    `json:"width"`
 	MimeType      string `json:"mime_type"`
 	ConfigVersion int    `json:"config_version"`
+}
+
+// variantJobMediaID returns the ID of the media whose variants job makes, ""
+// for another job. All of them open the same image: one that stops Umono makes
+// it likely that the others do too.
+func variantJobMediaID(job models.Job) string {
+	if job.Type != JobTypeMediaVariantPlan && job.Type != JobTypeMediaVariantGenerate {
+		return ""
+	}
+
+	var payload mediaVariantPlanPayload
+	if err := json.Unmarshal(job.Payload, &payload); err != nil {
+		return ""
+	}
+
+	return payload.MediaID
 }
 
 func (s *MediaService) EnqueueVariantPlan(ctx context.Context, mediaID string) error {
