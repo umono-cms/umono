@@ -50,12 +50,17 @@ document.addEventListener('htmx:beforeSwap', (event) => {
   event.detail.isError = false;
 });
 
-// htmx keeps a copy of the screen that is left in sessionStorage and shows it
-// at the back button. A value that is shown only once must not be in the copy,
-// so the elements with data-history-omit are removed before it is taken.
-document.addEventListener('htmx:beforeHistorySave', () => {
+// A value that is shown only once must not come back with the back button, so
+// the elements with data-history-omit are removed when their screen is left.
+function removeHistoryOmitted() {
   document.querySelectorAll('[data-history-omit]').forEach((element) => element.remove());
-});
+}
+
+// htmx keeps a copy of the screen that is left in sessionStorage.
+document.addEventListener('htmx:beforeHistorySave', removeHistoryOmitted);
+
+// The browser can keep the whole page in memory when another page is opened.
+window.addEventListener('pagehide', removeHistoryOmitted);
 
 // selectSourceRange selects a Compono range in the textarea of the given id.
 // It selects the content textarea when no id is given. Lines and columns

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mxschmitt/playwright-go"
 )
 
 // openSettings opens the screen of the settings with the given slug and
@@ -60,6 +62,25 @@ func (p *adminPage) sessionStorageText() string {
 	return text
 }
 
+// tokenIsOnlyInTheList expects that the token with the given name is only in
+// the list of the tokens and not in the rest of the page.
+func (p *adminPage) tokenIsOnlyInTheList(name, token string) {
+	p.t.Helper()
+	if err := expect.Locator(p.Locator("#admin-api-new-token")).ToHaveCount(0); err != nil {
+		p.t.Fatalf("assert that the token is not shown: %v", err)
+	}
+	html, err := p.Content()
+	if err != nil {
+		p.t.Fatalf("read the content: %v", err)
+	}
+	if strings.Contains(html, token) {
+		p.t.Fatal("the page has the token")
+	}
+	if err := expect.Locator(p.Locator(`#settings-admin-api-content p:text-is("` + name + `")`)).ToBeVisible(); err != nil {
+		p.t.Fatalf("assert that the name of the token is shown: %v", err)
+	}
+}
+
 // TestCreatedTokenIsNotInTheCopyOfTheScreen expects that a token of the Admin
 // API, which is shown only once, is not in the copy of the screen that htmx
 // keeps in the session storage for the back button. The rest of the screen
@@ -106,19 +127,7 @@ func TestCreatedTokenIsNotInTheCopyOfTheScreen(t *testing.T) {
 			if err := p.Locator("#settings-admin-api-content").WaitFor(); err != nil {
 				t.Fatalf("wait for the settings admin-api: %v", err)
 			}
-			if err := expect.Locator(p.Locator("#admin-api-new-token")).ToHaveCount(0); err != nil {
-				t.Fatalf("assert that the token is not shown: %v", err)
-			}
-			html, err := p.Content()
-			if err != nil {
-				t.Fatalf("read the content: %v", err)
-			}
-			if strings.Contains(html, token) {
-				t.Fatal("the page has the token")
-			}
-			if err := expect.Locator(p.Locator(`#settings-admin-api-content p:text-is("` + name + `")`)).ToBeVisible(); err != nil {
-				t.Fatalf("assert that the name of the token is shown: %v", err)
-			}
+			p.tokenIsOnlyInTheList(name, token)
 
 			stored = p.sessionStorageText()
 			if strings.Contains(stored, token) {
@@ -126,4 +135,55 @@ func TestCreatedTokenIsNotInTheCopyOfTheScreen(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCreatedTokenIsNotInThePageInMemory expects that a token of the Admin
+// API, which is shown only once, is not in the page that the browser keeps in
+// memory for the back button. The browser can keep a page that is left by
+// its address in memory, so the token must not be in it.
+func TestCreatedTokenIsNotInThePageInMemory(t *testing.T) {
+	// Playwright turns the back-forward cache off by default and the headless
+	// shell of the other tests never uses it, so the test needs the full
+	// Chromium.
+	b, err := browser.BrowserType().Launch(playwright.BrowserTypeLaunchOptions{
+		Headless:          playwright.Bool(true),
+		Channel:           playwright.String("chromium"),
+		IgnoreDefaultArgs: []string{"--disable-back-forward-cache"},
+	})
+	if err != nil {
+		t.Fatalf("launch the browser: %v", err)
+	}
+	t.Cleanup(func() { _ = b.Close() })
+
+	p := newPageIn(t, b, baseURL)
+	// The full Chromium asks for it and the site has none.
+	p.allowError("/favicon.ico")
+
+	// The init script tells whether the page comes from the memory of the
+	// browser.
+	if err := p.Context().AddInitScript(playwright.Script{Content: playwright.String(`window.addEventListener("pageshow", (event) => { window.shownFromMemory = event.persisted; })`)}); err != nil {
+		t.Fatalf("add init script: %v", err)
+	}
+
+	p.login()
+	if _, err := p.Goto("/admin/settings/admin-api"); err != nil {
+		t.Fatalf("goto /admin/settings/admin-api: %v", err)
+	}
+
+	// The tests of a run share an instance, so a repeated run must not find the token of the one before.
+	name := fmt.Sprintf("E2E Token in memory %d", time.Now().UnixNano())
+	token := p.createAPIToken(name)
+	if _, err := p.Goto("/admin/settings/updates"); err != nil {
+		t.Fatalf("goto /admin/settings/updates: %v", err)
+	}
+
+	// p.GoBack waits for a navigation that a page from memory does not have.
+	if _, err := p.Evaluate(`() => { setTimeout(() => history.back()) }`); err != nil {
+		t.Fatalf("go back: %v", err)
+	}
+	if _, err := p.WaitForFunction(`() => window.shownFromMemory === true`, nil); err != nil {
+		t.Fatalf("wait for the page from the memory of the browser: %v", err)
+	}
+
+	p.tokenIsOnlyInTheList(name, token)
 }
