@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"bytes"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -34,6 +36,15 @@ func (h *authHandler) RenderLogin(w http.ResponseWriter, r *http.Request) error 
 }
 
 func (h *authHandler) Login(w http.ResponseWriter, r *http.Request) error {
+	// The body is read whole first. FormValue hides the error of a body
+	// that ends early or comes too slowly, so such a login would spend an
+	// attempt and be checked.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return errBadRequest
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+
 	username := r.FormValue("username")
 	password := r.FormValue("password")
 
