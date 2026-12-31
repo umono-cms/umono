@@ -47,15 +47,27 @@ func TestJobQueueStartsAfterTheConfirmation(t *testing.T) {
 
 			app, db := newRestartTestApp(t)
 
-			// The goroutines of serveUntilRestart write to the database
-			// until the test ends. The database is closed before the
-			// temporary directory is removed, so that they write no
-			// file in it.
+			// The goroutines of serveUntilRestart use the database until the
+			// test ends. Close closes only the idle connections: one that is in
+			// use is closed when its goroutine releases it, and writes files
+			// until then. The temporary directory is removed only after every
+			// connection is closed.
 			sqlDB, err := db.DB()
 			if err != nil {
 				t.Fatalf("the database of the app: %v", err)
 			}
-			t.Cleanup(func() { _ = sqlDB.Close() })
+			t.Cleanup(func() {
+				_ = sqlDB.Close()
+
+				deadline := time.Now().Add(10 * time.Second)
+				for sqlDB.Stats().OpenConnections > 0 {
+					if time.Now().After(deadline) {
+						t.Error("the connections of the database were not closed")
+						return
+					}
+					time.Sleep(time.Millisecond)
+				}
+			})
 
 			ran := make(chan struct{})
 
