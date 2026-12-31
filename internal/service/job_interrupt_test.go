@@ -21,7 +21,9 @@ func startJobs(t *testing.T, db *gorm.DB) *JobService {
 
 	svc := newJobTestService(db)
 	svc.retryDelay = func(int) time.Duration { return 0 }
-	svc.SetGroup(variantJobMediaID)
+	if err := (&MediaService{}).RegisterVariantJobHandlers(svc); err != nil {
+		t.Fatalf("register the variant job handlers: %v", err)
+	}
 
 	if err := svc.recoverInterrupted(context.Background()); err != nil {
 		t.Fatalf("recover the interrupted jobs: %v", err)
