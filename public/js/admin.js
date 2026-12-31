@@ -50,6 +50,13 @@ document.addEventListener('htmx:beforeSwap', (event) => {
   event.detail.isError = false;
 });
 
+// htmx keeps a copy of the screen that is left in sessionStorage and shows it
+// at the back button. A value that is shown only once must not be in the copy,
+// so the elements with data-history-omit are removed before it is taken.
+document.addEventListener('htmx:beforeHistorySave', () => {
+  document.querySelectorAll('[data-history-omit]').forEach((element) => element.remove());
+});
+
 // selectSourceRange selects a Compono range in the textarea of the given id.
 // It selects the content textarea when no id is given. Lines and columns
 // start at 1 and columns count code points; the end is exclusive.
