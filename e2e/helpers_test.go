@@ -40,10 +40,11 @@ const htmxErrorScript = `["htmx:targetError", "htmx:responseError"].forEach(func
   document.addEventListener(name, function () { console.error(name); });
 })`
 
-// newPageAt opens a page in a new browser context of the instance at url.
-func newPageAt(t *testing.T, url string) *adminPage {
+// newPageIn opens a page in a new browser context of the browser b for the
+// instance at url.
+func newPageIn(t *testing.T, b playwright.Browser, url string) *adminPage {
 	t.Helper()
-	ctx, err := browser.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(url)})
+	ctx, err := b.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(url)})
 	if err != nil {
 		t.Fatalf("new context: %v", err)
 	}
@@ -96,6 +97,12 @@ func newPageAt(t *testing.T, url string) *adminPage {
 		_ = ctx.Close()
 	})
 	return p
+}
+
+// newPageAt opens a page in a new browser context of the instance at url.
+func newPageAt(t *testing.T, url string) *adminPage {
+	t.Helper()
+	return newPageIn(t, browser, url)
 }
 
 // newPage opens a page of the instance at baseURL.
