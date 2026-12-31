@@ -184,6 +184,56 @@ func TestMediaUploadRejectsLocalStorageImageOverConfiguredLimit(t *testing.T) {
 	}
 }
 
+func TestMediaUploadCompletesForCorruptWebP(t *testing.T) {
+	db := newMediaVariantTestDB(t)
+	mediaRepo := repository.NewMediaRepository(db)
+	storageRepo := repository.NewStorageRepository(db)
+	jobSvc := NewJobService(repository.NewJobRepository(db))
+	mediaSvc := NewMediaService(mediaRepo, storageRepo, nil, nil, t.TempDir())
+	if err := mediaSvc.EnsureDefaultLocalStorage(t.TempDir()); err != nil {
+		t.Fatalf("ensure local storage: %v", err)
+	}
+	if err := mediaSvc.RegisterVariantJobHandlers(jobSvc); err != nil {
+		t.Fatalf("register variant handlers: %v", err)
+	}
+
+	payload := []byte("RIFF")
+	payload = append(payload, 12, 0, 0, 0)
+	payload = append(payload, []byte("WEBP")...)
+	payload = append(payload, []byte("VP8 ")...)
+	payload = append(payload, 0xff, 0xff, 0xff, 0xff)
+	if len(payload) != 20 {
+		t.Fatalf("unexpected payload length %d", len(payload))
+	}
+
+	result, err := mediaSvc.Upload(context.Background(), UploadMediaInput{
+		StorageID:    DefaultLocalStorageID,
+		OriginalName: "corrupt.webp",
+		MimeType:     "image/webp",
+		Reader:       bytes.NewReader(payload),
+	})
+	if err != nil {
+		t.Fatalf("upload media: %v", err)
+	}
+	if result.Media.ID == "" {
+		t.Fatal("expected media record")
+	}
+
+	var media models.Media
+	if err := db.Where("id = ?", result.Media.ID).First(&media).Error; err != nil {
+		t.Fatalf("load media: %v", err)
+	}
+	if media.Size != 20 {
+		t.Fatalf("media size = %d, want 20", media.Size)
+	}
+	if _, ok := media.Metadata["width"]; ok {
+		t.Fatalf("expected no width in metadata: %#v", media.Metadata)
+	}
+	if _, ok := media.Metadata["height"]; ok {
+		t.Fatalf("expected no height in metadata: %#v", media.Metadata)
+	}
+}
+
 func processAllJobs(t *testing.T, svc *JobService) {
 	t.Helper()
 
